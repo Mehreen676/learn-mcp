@@ -1,0 +1,10 @@
+{
+	"$schema": "node_modules/wrangler/config-schema.json",
+	// Step 01's own Worker, so it deploys beside (never over) later steps.
+	"name": "learn-mcp-step-01",
+	"main": "src/index.ts",
+	// Today's date in UTC, as the step instructions require. Node.js
+	// compatibility is on by default for dates from 2026-08-04, so no
+	// nodejs_compat flag is needed.
+	"compatibility_date": "2026-12-02"
+}
