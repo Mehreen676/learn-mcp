@@ -1,4 +1,4 @@
-**Live MCP URL:** https://learn-mcp-step-01.mehreen676.workers.dev/mcp_
+**Live MCP URL:** https://learn-mcp-step-01.mehreen676.workers.dev/mcp
 
 # Step 01 — Hello World: a minimal remote MCP server
 
