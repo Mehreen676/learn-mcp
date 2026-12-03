@@ -1,0 +1,5 @@
+# Step 02 needs no secrets: the notes tools use only the NOTES KV binding
+# from wrangler.jsonc. This file exists so the pattern is in place for later
+# steps. Copy it to .dev.vars (which is git-ignored) when a step first asks
+# for a local secret, and never commit a real value.
+# EXAMPLE_ONLY=replace-me
