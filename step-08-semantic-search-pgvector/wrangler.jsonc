@@ -1,0 +1,81 @@
+{
+	"$schema": "node_modules/wrangler/config-schema.json",
+	// Step 08's own Worker, so it deploys beside (never over) steps 01–06.
+	"name": "learn-mcp-step-08",
+	"main": "src/index.ts",
+	"compatibility_date": "2026-12-03",
+	// Better Auth imports Zod both as "zod" and as "zod/v4"; aliasing
+	// guarantees a single Zod copy in the bundle (see step 04's notes).
+	"alias": {
+		"zod/v4": "zod"
+	},
+	"vars": {
+		"BETTER_AUTH_URL": "https://learn-mcp-step-08.mehreen676.workers.dev"
+	},
+	// Better Auth's database — this step's OWN D1 database, bound as
+	// AUTH_DB. Create it with:
+	//   npx wrangler d1 create learn-mcp-step-08-auth
+	// and paste the database_id it prints in place of the placeholder.
+	// Apply BOTH auth migrations (0000 the Better Auth schema, 0001 the
+	// per-company tier column) with `npm run db:migrate:local` /
+	// `npm run db:migrate:remote`.
+	//
+	// Hyperdrive (step 08): the Worker reaches Neon ONLY through
+	// Hyperdrive and holds no connection string (AGENTS.md, "Copying a
+	// step"). TWO configs, one per database the tenant router can pick:
+	//   HYPERDRIVE           — the SHARED database (this step's Neon
+	//                          branch step-07), as stockroom_app,
+	//                          query caching OFF.
+	//   HYPERDRIVE_DEDICATED — the enterprise company's OWN Neon
+	//                          database, as its stockroom_app, query
+	//                          caching OFF. One config per dedicated
+	//                          company as more enterprise companies
+	//                          arrive; this step ships the first.
+	// Create them with:
+	//   npx wrangler hyperdrive create learn-mcp-step-08-shared --connection-string="<step-07 branch connection string as stockroom_app>"
+	//   npx wrangler hyperdrive create learn-mcp-step-08-dedicated --connection-string="<dedicated database connection string as stockroom_app>"
+	// and paste the ids they print in place of the placeholders. For
+	// local development, wrangler dev uses each binding's local
+	// connection string from the environment variables
+	// CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE and
+	// CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE_DEDICATED
+	// (they must include the password; keep them in a git-ignored
+	// place, never in this file).
+	"hyperdrive": [
+		{
+			"binding": "HYPERDRIVE",
+			"id": "48d6f20bc2c240b6a3c8c0ef7b215100"
+		},
+		{
+			"binding": "HYPERDRIVE_DEDICATED",
+			"id": "679b7894e7c84a908ff4b16eb88bb2a3"
+		}
+	],
+	// Per-company settings cache (step 08): settings are stored in
+	// Neon (company_settings) and cached here under tenant-scoped keys
+	// org:<orgId>:settings. This step's OWN namespace — create it with:
+	//   npx wrangler kv namespace create learn-mcp-step-08-settings
+	// and paste the id it prints in place of the placeholder.
+	"kv_namespaces": [
+		{
+			"binding": "SETTINGS_KV",
+			"id": "f79c8077137844349d9eb58ceb1eeefb"
+		}
+	],
+	// Workers AI (step 08): the AI binding the search tools embed
+	// questions and new policy documents with (@cf/baai/bge-m3,
+	// 1,024 dimensions). No id to paste — the binding is by name.
+	// Set EMBEDDER=test instead for local runs that must use the
+	// deterministic test embedder with no Cloudflare login.
+	"ai": {
+		"binding": "AI"
+	},
+	"d1_databases": [
+		{
+			"binding": "AUTH_DB",
+			"database_name": "learn-mcp-step-08-auth",
+			"database_id": "4125ee90-73c0-4e01-9792-997cda8a98e2",
+			"migrations_dir": "migrations"
+		}
+	]
+}
