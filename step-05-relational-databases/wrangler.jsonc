@@ -1,0 +1,31 @@
+{
+	"$schema": "node_modules/wrangler/config-schema.json",
+	// Step 05's own Worker, so it deploys beside (never over) steps 01–04.
+	"name": "learn-mcp-step-05",
+	"main": "src/index.ts",
+	"compatibility_date": "2026-12-03",
+	// Better Auth imports Zod both as "zod" and as "zod/v4"; aliasing
+	// guarantees a single Zod copy in the bundle (see step 04's notes).
+	"alias": {
+		"zod/v4": "zod"
+	},
+	"vars": {
+		"BETTER_AUTH_URL": "https://learn-mcp-step-05.mehreen676.workers.dev"
+	},
+	// Better Auth's database — this step's OWN D1 database, bound as
+	// AUTH_DB. Create it with:
+	//   npx wrangler d1 create learn-mcp-step-05-auth
+	// and paste the database_id it prints in place of the placeholder.
+	// NOTE: there is deliberately NO KV binding and NO DATABASE_URL here:
+	// the KV notes are replaced by Neon sales data in this step, and the
+	// Neon connection string is a secret (wrangler secret put DATABASE_URL),
+	// never a committed config value.
+	"d1_databases": [
+		{
+			"binding": "AUTH_DB",
+			"database_name": "learn-mcp-step-05-auth",
+			"database_id": "287af7cd-80a4-43cb-8a15-ecf1eaa57d29",
+			"migrations_dir": "migrations"
+		}
+	]
+}
