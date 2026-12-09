@@ -1,0 +1,42 @@
+{
+	"dependencies": {
+		"@better-auth/cimd": "1.7.29",
+		"@better-auth/mcp": "1.7.29",
+		"@modelcontextprotocol/server": "2.4.0",
+		"agents": "0.34.1",
+		"better-auth": "1.7.29",
+		"drizzle-orm": "0.45.4",
+		"pg": "8.16.3",
+		"zod": "4.6.7"
+	},
+	"devDependencies": {
+		"@cloudflare/vitest-plugin": "1.10.2",
+		"@electric-sql/pglite": "^0.6.1",
+		"@electric-sql/pglite-socket": "^0.3.1",
+		"@types/node": "24.19.4",
+		"@types/pg": "8.15.6",
+		"auth": "1.7.29",
+		"drizzle-kit": "0.31.7",
+		"tsx": "4.20.6",
+		"typescript": "7.0.2",
+		"vitest": "5.1.2",
+		"wrangler": "4.170.0"
+	},
+	"name": "learn-mcp-step-07",
+	"private": true,
+	"scripts": {
+		"auth:generate": "auth generate --config ./src/auth-cli.ts --output ./src/auth-schema.ts --adapter drizzle --dialect sqlite -y",
+		"db:generate": "drizzle-kit generate",
+		"db:migrate:local": "wrangler d1 migrations apply learn-mcp-step-07-auth --local",
+		"db:migrate:remote": "wrangler d1 migrations apply learn-mcp-step-07-auth --remote",
+		"deploy": "wrangler deploy",
+		"dev": "wrangler dev",
+		"test": "vitest run",
+		"typecheck": "wrangler types && tsc",
+		"db:migrate:neon": "tsx scripts/migrate.ts",
+		"db:migrate:all-tenants": "tsx scripts/migrate-all-tenants.ts",
+		"db:seed:my-company": "tsx scripts/copy-demo-company.ts"
+	},
+	"type": "module",
+	"version": "1.0.0"
+}
