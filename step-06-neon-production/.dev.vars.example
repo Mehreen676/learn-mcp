@@ -1,0 +1,31 @@
+# Step 06 secrets and local overrides. Copy this file to .dev.vars (which
+# is git-ignored) for local development, fill in your own values, and
+# never commit a real value. In production the same names are set with
+# `wrangler secret put`, which overrides anything here.
+#
+# A long random string Better Auth uses to sign and encrypt auth data.
+# Generate one with: openssl rand -base64 32
+BETTER_AUTH_SECRET=<redacted>
+#
+# The public base URL of this Worker (no trailing slash). Locally this is
+# the wrangler dev URL; in production it is your workers.dev URL, matching
+# the BETTER_AUTH_URL var in wrangler.jsonc.
+BETTER_AUTH_URL=http://localhost:8787
+#
+# The Neon connection string for THIS step's branch (branch name: step-06).
+# Get it from the Neon console for that branch. It is a secret: it lives
+# only here locally and in `wrangler secret put DATABASE_URL` in
+# production — never in wrangler.jsonc and never in git.
+DATABASE_URL=postgres://<user>:<password>@<your-neon-host>/<database>?sslmode=require
+
+#
+# Step 06: production access goes through Hyperdrive (binding
+# HYPERDRIVE in wrangler.jsonc, query caching OFF). DATABASE_URL above
+# is the TEMPORARY arrangement for this step only: point it at the
+# step-06 branch until the Hyperdrive config is created, then the
+# Worker prefers HYPERDRIVE.connectionString and the DATABASE_URL
+# secret is deleted. For `wrangler dev` against the Hyperdrive
+# binding, set the local connection string (with password) in the
+# environment variable
+# CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE instead —
+# never in wrangler.jsonc.

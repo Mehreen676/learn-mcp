@@ -1,0 +1,51 @@
+{
+	"$schema": "node_modules/wrangler/config-schema.json",
+	// Step 06's own Worker, so it deploys beside (never over) steps 01–05.
+	"name": "learn-mcp-step-06",
+	"main": "src/index.ts",
+	"compatibility_date": "2026-12-03",
+	// Better Auth imports Zod both as "zod" and as "zod/v4"; aliasing
+	// guarantees a single Zod copy in the bundle (see step 04's notes).
+	"alias": {
+		"zod/v4": "zod"
+	},
+	"vars": {
+		"BETTER_AUTH_URL": "https://learn-mcp-step-06.mehreen676.workers.dev"
+	},
+	// Better Auth's database — this step's OWN D1 database, bound as
+	// AUTH_DB. Create it with:
+	//   npx wrangler d1 create learn-mcp-step-06-auth
+	// and paste the database_id it prints in place of the placeholder.
+	// NOTE: there is deliberately NO KV binding and NO connection string
+	// here: the KV notes are replaced by Neon sales data, and connection
+	// strings are secrets, never committed config values.
+	//
+	// Hyperdrive (step 06): pooled access to this step's Neon branch
+	// (branch step-06), as the least-privilege stockroom_app role, with
+	// query caching OFF (a cache that cannot see the per-transaction
+	// company setting could serve one company another's rows). Create it
+	// with:
+	//   npx wrangler hyperdrive create learn-mcp-step-06 --connection-string="<step-06 branch connection string as stockroom_app>"
+	// and paste the id it prints in place of the placeholder. For local
+	// development, wrangler dev uses the binding's local connection
+	// string from the CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE
+	// environment variable (it must include the password; keep it in a
+	// git-ignored place, never in this file). Until the Hyperdrive
+	// config exists, the Worker falls back to the temporary DATABASE_URL
+	// secret pointing at the same branch; that secret is deleted once
+	// Hyperdrive is live (from step 7 the Worker uses Hyperdrive only).
+	"hyperdrive": [
+		{
+			"binding": "HYPERDRIVE",
+			"id": "f583fbf0750643f59b975abce4425a31"
+		}
+	],
+	"d1_databases": [
+		{
+			"binding": "AUTH_DB",
+			"database_name": "learn-mcp-step-06-auth",
+			"database_id": "a3028096-7269-4352-af4f-7fbddc75870d",
+			"migrations_dir": "migrations"
+		}
+	]
+}
