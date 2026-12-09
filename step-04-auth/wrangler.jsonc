@@ -1,0 +1,53 @@
+{
+	"$schema": "node_modules/wrangler/config-schema.json",
+	// Step 04's own Worker, so it deploys beside (never over) steps 01–03.
+	"name": "learn-mcp-step-04",
+	"main": "src/index.ts",
+	// Today's date in UTC, as the step instructions require. Node.js
+	// compatibility is on by default for dates from 2026-08-04, so no
+	// nodejs_compat flag is needed.
+	"compatibility_date": "2026-12-03",
+	// Better Auth (and some of its plugins) import Zod both as "zod" and as
+	// "zod/v4". Without this alias the bundle can end up with two copies of
+	// Zod and fail at startup with "ZodLazy is not a constructor" (the exact
+	// failure the step README warns about), so "zod/v4" is aliased to "zod".
+	"alias": {
+		"zod/v4": "zod"
+	},
+	// The public base URL of this Worker. Better Auth uses it as its base
+	// URL (issuer) and to build the MCP resource identifier (<url>/mcp).
+	// Locally, override it in .dev.vars with http://localhost:8787.
+	"vars": {
+		"BETTER_AUTH_URL": "https://learn-mcp-step-04.mehreen676.workers.dev"
+	},
+	// The notes live in this step's OWN Workers KV namespace, bound as
+	// NOTES — never an earlier step's namespace. Create it with:
+	//   npx wrangler kv namespace create learn-mcp-step-04-notes
+	// and paste the id it prints in place of the placeholder below.
+	"kv_namespaces": [
+		{
+			"binding": "NOTES",
+			"id": "3ce67eb7ae004efbb86ed7c0c5510bd4"
+		},
+		{
+			"binding": "learn_mcp_step_04_notes",
+			"id": "3ce67eb7ae004efbb86ed7c0c5510bd4",
+			"remote": true
+		}
+	],
+	// Better Auth's database (users, sessions, organizations, OAuth
+	// clients and tokens) — this step's OWN D1 database, bound as AUTH_DB.
+	// Create it with:
+	//   npx wrangler d1 create learn-mcp-step-04-auth
+	// and paste the database_id it prints in place of the placeholder
+	// below, then apply the migrations in ./migrations with:
+	//   npm run db:migrate:remote
+	"d1_databases": [
+		{
+			"binding": "AUTH_DB",
+			"database_name": "learn-mcp-step-04-auth",
+			"database_id": "ffa345b2-1efb-4ee9-a118-1089033c613f",
+			"migrations_dir": "migrations"
+		}
+	]
+}

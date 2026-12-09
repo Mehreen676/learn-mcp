@@ -1,0 +1,13 @@
+# Step 04 secrets and local overrides. Copy this file to .dev.vars (which
+# is git-ignored) for local development, fill in your own values, and
+# never commit a real value. In production the same names are set with
+# `wrangler secret put`, which overrides anything here.
+#
+# A long random string Better Auth uses to sign and encrypt auth data.
+# Generate one with: openssl rand -base64 32
+BETTER_AUTH_SECRET=<MASKED_SECRET_001>
+#
+# The public base URL of this Worker (no trailing slash). Locally this is
+# the wrangler dev URL; in production it is your workers.dev URL, matching
+# the BETTER_AUTH_URL var in wrangler.jsonc.
+BETTER_AUTH_URL=http://localhost:8787
