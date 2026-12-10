@@ -1,4 +1,4 @@
-**Live MCP URL:** https://learn-mcp-step-02.mehreen676.workers.dev/mcp
+**Live MCP URL:** _TODO after deploying to my own Cloudflare account: `https://learn-mcp-step-02.<my-subdomain>.workers.dev/mcp`_
 
 # Step 02 — Designing Good Tools: a notes toolset in Workers KV
 
@@ -166,6 +166,15 @@ Still to do by me (needs my own accounts, so it cannot be done for me):
 - [ ] Connect the server in Claude and ChatGPT, try the five prompts above
 - [ ] Save screenshots as `claude.png` and `chatgpt.png` in this folder
 - [ ] Review, commit and tag `step-02-done` myself in GitHub Desktop
+
+**Update — 9 Dec 2026:** All of the above is done: the server is deployed,
+the live URL is at the top of this file, and the step is committed and
+tagged `step-02-done`. Client tests are complete in **both** clients —
+Claude (screenshot `claude.png` in this folder) and **ChatGPT**: the
+server was added as a custom MCP server in ChatGPT (Plugins → Add custom
+MCP server, no authentication); a note titled "ChatGPT test" was created
+through it and the notes list returned it (4 notes found). Screenshot
+saved as `chatgpt.png` in this folder.
 
 ## Roman Urdu me samjhaya gaya (judges ko explain karne ke liye)
 

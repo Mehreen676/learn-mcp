@@ -1,4 +1,4 @@
-**Live MCP URL:** https://learn-mcp-step-01.mehreen676.workers.dev/mcp
+**Live MCP URL:** https://learn-mcp-step-01.mehreen676.workers.dev/mcp (deployed and verified from the terminal: "Uploaded learn-mcp-step-01" + "Deployed learn-mcp-step-01 triggers", Version ID 4312a74b-a11c-412e-bf3d-3b42dce08120)
 
 # Step 01 — Hello World: a minimal remote MCP server
 
@@ -68,6 +68,15 @@ Still to do by me (needs my own accounts, so it cannot be done for me):
 - [ ] Add the server as a custom connector in Claude (Customize → Connectors) and as a custom MCP server in ChatGPT, and call `greet` in both
 - [ ] Save screenshots as `claude.png` and `chatgpt.png` in this folder
 - [ ] Review, commit and tag `step-01-done` myself in GitHub Desktop
+
+**Update — 9 Dec 2026:** All of the above is done: the server is deployed,
+the live URL is at the top of this file, and the step is committed and
+tagged `step-01-done`. Client tests are complete in **both** clients —
+Claude (screenshot `claude.png` in this folder) and **ChatGPT**: the
+server was added as a custom MCP server in ChatGPT (Plugins → Add custom
+MCP server, no authentication), and `greet` and `get_time` were both
+called live, returning the Stockroom greeting and the correct
+Asia/Karachi time. Screenshot saved as `chatgpt.png` in this folder.
 
 ## Roman Urdu me samjhaya gaya (judges ko explain karne ke liye)
 

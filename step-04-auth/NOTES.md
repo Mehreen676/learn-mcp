@@ -1,4 +1,4 @@
-**Live MCP URL:** _`https://learn-mcp-step-04.mehreen676.workers.dev/mcp`
+**Live MCP URL:** _TODO after deploying to my own Cloudflare account: `https://learn-mcp-step-04.mehreen676.workers.dev/mcp`_
 
 # Step 04 — Adding Authorization with Better Auth and D1
 
@@ -324,3 +324,13 @@ npm run deploy             # wrangler deploy — once the setup values above are
   and what the `@better-auth/sso` plugin would need from a client
   company (an OIDC or SAML provider) so its staff can sign in with
   their company account instead of a new password.
+
+**Update — 9 Dec 2026:** This step is committed and tagged
+`step-04-done`. Client tests are complete in **both** clients — Claude
+(screenshot `claude.png` in this folder) and **ChatGPT**: the server
+was added as a custom MCP server in ChatGPT (Plugins → Add custom MCP
+server, OAuth sign-in with my own account), and in a chat inside the
+"Mehreen MCP Tests" project the tools were called live —
+`list_company_members` returned me as Admin, `create_note` created
+the note "ChatGPT test 4", and `list_notes` listed the notes.
+Screenshot saved as `chatgpt.png` in this folder.

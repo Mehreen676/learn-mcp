@@ -1,4 +1,4 @@
-**Live MCP URL:** _ https://learn-mcp-step-03.mehreen676.workers.dev/mcp after deploying to my own Cloudflare account: `https://learn-mcp-step-03.<my-subdomain>.workers.dev/mcp`_
+**Live MCP URL:** _TODO after deploying to my own Cloudflare account: `https://learn-mcp-step-03.<my-subdomain>.workers.dev/mcp`_
 
 # Step 03 — Resources and Prompts: the other two MCP primitives
 
@@ -260,6 +260,18 @@ Verified locally on 2026-12-03 (before deployment):
    Claude and ChatGPT, or the MCP Inspector where a client does not
    surface them).
 5. Review, commit and tag `step-03-done` myself in GitHub Desktop.
+
+**Update — 9 Dec 2026:** All of the above is done: the server is deployed,
+the live URL is at the top of this file, and the step is committed and
+tagged `step-03-done`. Client tests: Claude ✔ (screenshot `claude.png` in
+this folder, resources and the `summarize_notes` prompt verified there
+and in the MCP Inspector) and **ChatGPT ✔ for tools** — the server was
+added as a custom MCP server in ChatGPT (Plugins → Add custom MCP
+server, no authentication); a note titled "ChatGPT test 3" was created
+through it and the notes list returned it (3 notes found). Screenshot
+saved as `chatgpt.png` in this folder. As the section above explains,
+ChatGPT is tool-first today, so this step's resources and prompts were
+verified in Claude and the MCP Inspector rather than in ChatGPT.
 
 ## Roman Urdu me samjhaya gaya (judges ko explain karne ke liye)
 

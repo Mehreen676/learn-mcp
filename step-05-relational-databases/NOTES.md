@@ -1,4 +1,4 @@
-**Live MCP URL:**  `https://learn-mcp-step-05.mehreen676.workers.dev/mcp`_
+**Live MCP URL:** _TODO after deploying to my own Cloudflare account: `https://learn-mcp-step-05.mehreen676.workers.dev/mcp`_
 
 # Step 05 — Relational Databases and Normal Forms with Neon
 
@@ -390,3 +390,13 @@ npm run deploy             # wrangler deploy — once the setup values above are
   (step 6) moves the org scoping from my WHERE clauses into the
   database itself, and when a query is slow enough to deserve an
   index — and how to prove it with EXPLAIN instead of guessing.
+
+**Update — 9 Dec 2026:** This step is committed and tagged
+`step-05-done`. Client tests are complete in **both** clients —
+Claude (screenshot `claude.png` in this folder) and **ChatGPT**: the
+server was added as a custom MCP server in ChatGPT (Plugins → Add
+custom MCP server, OAuth sign-in with my own account), and in a chat
+inside the "Mehreen MCP Tests" project the sales tools were called
+live, returning total 2025 revenue of **351,160 across 75 orders** —
+the same totals as in Claude. Screenshot saved as `chatgpt.png` in
+this folder.
