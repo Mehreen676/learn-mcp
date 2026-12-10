@@ -1,4 +1,4 @@
-**Live MCP URL:** `https://learn-mcp-step-09.mehreen676.workers.dev/mcp`
+**Live MCP URL:** _TODO after deploying to my own Cloudflare account: `https://learn-mcp-step-09.mehreen676.workers.dev/mcp`_
 
 # Step 09 — Generative UI with MCP Apps: The Server Gets a Face
 
@@ -223,3 +223,15 @@ nahi rukta.
 - _DRAFT — what I learned: (likhna hai apne alfaaz mein)_
 - _DRAFT — what was hard and how I got past it: (likhna hai apne alfaaz mein)_
 - _DRAFT — what I will learn next on my own: (likhna hai apne alfaaz mein)_
+
+**Update — 10 Dec 2026:** This step is committed and tagged
+`step-09-done`. Client tests are complete in **both** clients —
+Claude (screenshot `claude.png` in this folder) and **ChatGPT**: the
+server was added as a custom MCP server in ChatGPT (Plugins → Add
+custom MCP server, OAuth sign-in with my own account), and in a chat
+inside the "Mehreen MCP Tests" project the tools returned total 2025
+revenue of **USD 351,160 across 75 orders (334 units sold)**,
+September highest at 72,400 — the same totals as in Claude. The
+sales-summary MCP App widget rendered inside ChatGPT (it timed out
+on the first attempt and rendered when the chat was reopened).
+Screenshot saved as `chatgpt.png` in this folder.

@@ -1,4 +1,4 @@
-**Live MCP URL:** `https://learn-mcp-step-07.mehreen676.workers.dev/mcp`
+**Live MCP URL:** _TODO after deploying to my own Cloudflare account: `https://learn-mcp-step-07.mehreen676.workers.dev/mcp`_
 
 # Step 07 — Multi-Tenant MCP Servers and Databases
 
@@ -401,3 +401,14 @@ npm run deploy             # wrangler deploy — once the setup values above are
   semantic search (pgvector) under this same tenant context, so a
   company only ever searches its own documents, and how the tenant
   envelope gets used for real when queues and workflows arrive.
+
+**Update — 10 Dec 2026:** This step is committed and tagged
+`step-07-done`. Client tests are complete in **both** clients —
+Claude (screenshot `claude.png` in this folder) and **ChatGPT**: the
+server was added as a custom MCP server in ChatGPT (Plugins → Add
+custom MCP server, OAuth sign-in with my own account), and in a chat
+inside the "Mehreen MCP Tests" project the sales tools were called
+live, returning total 2025 revenue of **351,160 across 75 orders
+(334 units sold)**, with September the highest month at 72,400 — the
+same totals as in Claude. Screenshot saved as `chatgpt.png` in this
+folder.
