@@ -1,0 +1,111 @@
+{
+	"$schema": "node_modules/wrangler/config-schema.json",
+	// Step 11's own Worker, so it deploys beside (never over) steps 01–10.
+	"name": "learn-mcp-step-11",
+	"main": "src/index.ts",
+	"compatibility_date": "2026-12-09",
+	// Better Auth imports Zod both as "zod" and as "zod/v4"; aliasing
+	// guarantees a single Zod copy in the bundle (see step 04's notes).
+	"alias": {
+		"zod/v4": "zod"
+	},
+	"vars": {
+		"BETTER_AUTH_URL": "https://learn-mcp-step-11.mehreen6766.workers.dev"
+	},
+	// Better Auth's database — this step's OWN D1 database, bound as
+	// AUTH_DB. Create it with:
+	//   npx wrangler d1 create learn-mcp-step-11-auth
+	// and paste the database_id it prints in place of the placeholder.
+	// Apply BOTH auth migrations (0000 the Better Auth schema, 0001 the
+	// per-company tier column) with `npm run db:migrate:local` /
+	// `npm run db:migrate:remote`.
+	//
+	// Hyperdrive (step 11): the Worker reaches Neon ONLY through
+	// Hyperdrive and holds no connection string (AGENTS.md, "Copying a
+	// step"). TWO configs, one per database the tenant router can pick:
+	//   HYPERDRIVE           — the SHARED database (this step's Neon
+	//                          branch step-11), as stockroom_app,
+	//                          query caching OFF.
+	//   HYPERDRIVE_DEDICATED — the enterprise company's OWN Neon
+	//                          database, as its stockroom_app, query
+	//                          caching OFF. One config per dedicated
+	//                          company as more enterprise companies
+	//                          arrive; this step ships the first.
+	// Create them with:
+	//   npx wrangler hyperdrive create learn-mcp-step-11-shared --connection-string="<step-11 branch connection string as stockroom_app>"
+	//   npx wrangler hyperdrive create learn-mcp-step-11-dedicated --connection-string="<dedicated database connection string as stockroom_app>"
+	// and paste the ids they print in place of the placeholders. For
+	// local development, wrangler dev uses each binding's local
+	// connection string from the environment variables
+	// CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE and
+	// CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE_DEDICATED
+	// (they must include the password; keep them in a git-ignored
+	// place, never in this file).
+	"hyperdrive": [
+    {
+      "binding": "HYPERDRIVE",
+      "id": "deb8708b4b3f40a894a3e9273ce2efc0"
+    },
+    {
+      "binding": "HYPERDRIVE_DEDICATED",
+      "id": "1ca16d04ae16411597f55256d87b6395"
+    }
+  ],
+	
+	// Per-company settings cache (step 11): settings are stored in
+	// Neon (company_settings) and cached here under tenant-scoped keys
+	// org:<orgId>:settings. This step's OWN namespace — create it with:
+	//   npx wrangler kv namespace create learn-mcp-step-11-settings
+	// and paste the id it prints in place of the placeholder.
+	"kv_namespaces": [
+		{
+			"binding": "SETTINGS_KV",
+			"id": "6845c5b9174f4d8586e33c49fc696b74"
+		}
+	],
+	// Workers AI (step 11): the AI binding the search tools embed
+	// questions and new policy documents with (@cf/baai/bge-m3,
+	// 1,024 dimensions). No id to paste — the binding is by name.
+	// Set EMBEDDER=test instead for local runs that must use the
+	// deterministic test embedder with no Cloudflare login.
+	"ai": {
+		"binding": "AI"
+	},
+	
+  "d1_databases": [
+    {
+      "binding": "AUTH_DB",
+      "database_name": "learn-mcp-step-11-auth",
+      "database_id": "462dd8a8-b037-4fe0-a0f8-419ce1502e62",
+      "migrations_dir": "migrations"
+    }
+  ],
+  
+
+  
+	
+	// Durable Objects (step 11): per-user state — a draft order and a
+	// rate-limit counter — in the UserState class (src/user-state.ts).
+	// One object per signed-in user, named org:<orgId>:user:<userId>
+	// from the VERIFIED tenant context (never from tool input), via
+	// the tenantObjectName helper in src/tenant.ts. No id to paste —
+	// the binding is by class name — but the class needs its migration
+	// (tag v1, SQLite-backed storage, the default for new classes):
+	// deploy applies it, and `wrangler dev` applies it locally.
+	"durable_objects": {
+		"bindings": [
+			{
+				"name": "USER_STATE",
+				"class_name": "UserState"
+			}
+		]
+	},
+	"migrations": [
+		{
+			"tag": "v1",
+			"new_sqlite_classes": [
+				"UserState"
+			]
+		}
+	]
+}
