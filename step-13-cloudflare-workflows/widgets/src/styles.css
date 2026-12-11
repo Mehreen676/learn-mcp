@@ -1,0 +1,65 @@
+/* Shared widget styling: host-theme aware (light/dark via
+   prefers-color-scheme), system fonts only, no external assets —
+   the iframe CSP blocks remote loads, so everything is inlined
+   into the single-file bundle. */
+:root {
+	color-scheme: light dark;
+	--bg: transparent;
+	--text: #1a1a1a;
+	--muted: #5f6368;
+	--border: #d7dbe0;
+	--accent: #6c3483;
+	--accent-soft: rgba(108, 52, 131, 0.14);
+	--error: #b3261e;
+}
+@media (prefers-color-scheme: dark) {
+	:root {
+		--text: #f1f3f4;
+		--muted: #9aa0a6;
+		--border: #3c4043;
+		--accent: #c39bd3;
+		--accent-soft: rgba(195, 155, 211, 0.18);
+		--error: #f2b8b5;
+	}
+}
+* { box-sizing: border-box; }
+body {
+	margin: 0;
+	font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif;
+	color: var(--text);
+	background: var(--bg);
+}
+main { padding: 12px; }
+h1 { font-size: 16px; margin: 0 0 4px; }
+.sub { color: var(--muted); margin: 0 0 10px; }
+table { border-collapse: collapse; width: 100%; }
+th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--border); }
+th { color: var(--muted); font-weight: 600; }
+td.num, th.num { text-align: right; }
+.error { color: var(--error); }
+button {
+	font: inherit;
+	padding: 6px 12px;
+	border-radius: 8px;
+	border: 1px solid var(--border);
+	background: var(--accent-soft);
+	color: var(--text);
+	cursor: pointer;
+}
+button:disabled { opacity: 0.55; cursor: default; }
+label { display: block; margin: 8px 0 2px; color: var(--muted); }
+input {
+	font: inherit;
+	width: 100%;
+	padding: 6px 8px;
+	border-radius: 8px;
+	border: 1px solid var(--border);
+	background: transparent;
+	color: var(--text);
+}
+.row { display: flex; gap: 8px; }
+.row > div { flex: 1; }
+.bar-row { display: grid; grid-template-columns: minmax(90px, 1fr) 3fr auto; gap: 8px; align-items: center; margin: 6px 0; }
+.bar-track { background: var(--accent-soft); border-radius: 6px; height: 18px; }
+.bar-fill { background: var(--accent); border-radius: 6px; height: 18px; min-width: 2px; }
+.success { border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; margin-bottom: 10px; }
