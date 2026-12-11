@@ -1,0 +1,54 @@
+# Step 11 secrets and local overrides. Copy this file to .dev.vars (which
+# is git-ignored) for local development, fill in your own values, and
+# never commit a real value. In production the same names are set with
+# `wrangler secret put`, which overrides anything here.
+#
+# A long random string Better Auth uses to sign and encrypt auth data.
+# Generate one with: openssl rand -base64 32
+BETTER_AUTH_SECRET=<redacted>
+#
+# The public base URL of this Worker (no trailing slash). Locally this is
+# the wrangler dev URL; in production it is your workers.dev URL, matching
+# the BETTER_AUTH_URL var in wrangler.jsonc.
+BETTER_AUTH_URL=http://localhost:8787
+
+# Step 11: the Worker itself holds NO database connection string. It
+# reaches Neon only through the two Hyperdrive bindings in
+# wrangler.jsonc (HYPERDRIVE = the shared database, HYPERDRIVE_DEDICATED
+# = the enterprise company's own database; query caching OFF on both),
+# and the tenant router picks one per request from the verified token's
+# company tier. For `wrangler dev`, give each binding a local connection
+# string (with password) through its environment variable — never in
+# wrangler.jsonc:
+#   CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE
+#   CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE_DEDICATED
+#
+# The ONLY things that use a raw connection string are the migration
+# scripts, and they use the OWNER's string, read from the environment
+# (source a git-ignored file yourself; never commit it):
+#   DATABASE_URL=<shared branch owner string> npm run db:migrate:neon
+#   SHARED_DATABASE_URL=<shared owner string> DEDICATED_DATABASE_URLS=<dedicated owner string> npm run db:migrate:all-tenants
+
+# Step 11: search by meaning. In production the Worker embeds with the
+# real bge-m3 model through the AI binding in wrangler.jsonc — nothing
+# to set here. For local runs and CI, set EMBEDDER=test to use the
+# deterministic test embedder (no network, no Cloudflare login):
+# EMBEDDER=test
+#
+# `npm run embed` runs on your machine, outside the Worker. With the
+# two variables below set it calls the real model over the Workers AI
+# REST API; without them it uses the test embedder. Keep the token in a
+# git-ignored file, and note the name: WORKERS_AI_API_TOKEN, never
+# CLOUDFLARE_API_TOKEN (Wrangler would use that one for deploys too).
+#   WORKERS_AI_API_TOKEN=<redacted>
+#   CLOUDFLARE_ACCOUNT_ID=<your Cloudflare account id>
+#
+# Step 10: Skills over MCP needs no new secret or binding. The shared
+# monthly-sales-review skill ships in the Worker bundle, and each
+# company's playbook is generated from its company_settings row
+# (migration 0006) and cached in the existing SETTINGS_KV namespace
+# under org:<orgId>:playbook.
+#
+# Step 11: the UserState Durable Object needs no new secret either —
+# the USER_STATE binding is by class name (wrangler.jsonc) and its
+# migration (tag v1) applies on deploy. No id to paste, no token.
