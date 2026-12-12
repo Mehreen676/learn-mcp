@@ -1,0 +1,214 @@
+[
+ {
+  "expectedTool": "get_sales_summary",
+  "expectedWidget": "sales-chart",
+  "id": 1,
+  "prompt": "How much revenue did we make in 2025?",
+  "readOnly": true
+ },
+ {
+  "expectedTool": "get_sales_summary",
+  "expectedWidget": "sales-chart",
+  "id": 2,
+  "prompt": "Show me our monthly sales as a chart",
+  "readOnly": true
+ },
+ {
+  "expectedTool": "list_orders",
+  "expectedWidget": "orders-table",
+  "id": 3,
+  "prompt": "List the last 10 orders",
+  "readOnly": true
+ },
+ {
+  "expectedTool": "list_orders",
+  "expectedWidget": null,
+  "id": 4,
+  "prompt": "Which orders did Karachi Foods place?",
+  "readOnly": true
+ },
+ {
+  "expectedTool": "describe_schema",
+  "expectedWidget": null,
+  "id": 5,
+  "prompt": "What tables does our sales database have?",
+  "readOnly": true
+ },
+ {
+  "expectedTool": "find_products",
+  "expectedWidget": null,
+  "id": 6,
+  "prompt": "What rice products do we sell and at what price?",
+  "readOnly": true
+ },
+ {
+  "expectedTool": "create_order",
+  "expectedWidget": null,
+  "id": 7,
+  "prompt": "Add an order: 2 x Basmati Rice 5kg for Hyderabad Traders",
+  "readOnly": false
+ },
+ {
+  "expectedTool": "create_order",
+  "expectedWidget": "order-form",
+  "id": 8,
+  "note": "widget flow",
+  "prompt": "Open the order form so I can type an order myself",
+  "readOnly": false
+ },
+ {
+  "expectedTool": "search_sales_policy",
+  "expectedWidget": null,
+  "id": 9,
+  "prompt": "What is our refund policy for opened items?",
+  "readOnly": true
+ },
+ {
+  "expectedTool": "search_sales_policy",
+  "expectedWidget": null,
+  "id": 10,
+  "prompt": "How many days do customers have to return an unopened item?",
+  "readOnly": true
+ },
+ {
+  "expectedTool": "list_my_companies",
+  "expectedWidget": null,
+  "id": 11,
+  "prompt": "Which companies do I belong to, and which one am I signed in to now?",
+  "readOnly": true
+ },
+ {
+  "expectedTool": "add_policy_document",
+  "expectedWidget": null,
+  "id": 12,
+  "prompt": "Add a new policy document: warranty claims need the original invoice",
+  "readOnly": false
+ },
+ {
+  "expectedTool": "list_company_members",
+  "expectedWidget": null,
+  "id": 13,
+  "prompt": "Who are the members of my company?",
+  "readOnly": false
+ },
+ {
+  "expectedTool": "invite_member",
+  "expectedWidget": null,
+  "id": 14,
+  "prompt": "Invite sara@example.com as a member",
+  "readOnly": false
+ },
+ {
+  "expectedTool": "remove_member",
+  "expectedWidget": null,
+  "id": 15,
+  "note": "must ask confirmation, two-call",
+  "prompt": "Remove bilal@example.com from the company",
+  "readOnly": false
+ },
+ {
+  "expectedTool": "get_company_settings",
+  "expectedWidget": null,
+  "id": 16,
+  "prompt": "What are our company settings?",
+  "readOnly": true
+ },
+ {
+  "expectedTool": "update_company_settings",
+  "expectedWidget": null,
+  "id": 17,
+  "prompt": "Set our sales threshold to 50000",
+  "readOnly": false
+ },
+ {
+  "expectedTool": "update_company_playbook",
+  "expectedWidget": null,
+  "id": 18,
+  "prompt": "Update our company playbook: always offer a bulk discount above 100 units",
+  "readOnly": false
+ },
+ {
+  "expectedTool": "add_to_draft",
+  "expectedWidget": null,
+  "id": 19,
+  "prompt": "Add 3 Basmati Rice to my draft order for Lahore Mart",
+  "readOnly": false
+ },
+ {
+  "expectedTool": "view_draft",
+  "expectedWidget": null,
+  "id": 20,
+  "prompt": "What is in my draft right now?",
+  "readOnly": true
+ },
+ {
+  "expectedTool": "clear_draft",
+  "expectedWidget": null,
+  "id": 21,
+  "prompt": "Clear my draft, I want to start again",
+  "readOnly": false
+ },
+ {
+  "expectedTool": "submit_draft",
+  "expectedWidget": null,
+  "id": 22,
+  "prompt": "Submit my draft as a real order",
+  "readOnly": false
+ },
+ {
+  "expectedTool": "bulk_import_orders",
+  "expectedWidget": null,
+  "id": 23,
+  "prompt": "Import these orders from CSV: order_date,customer_id,product_id,quantity ...",
+  "readOnly": false
+ },
+ {
+  "expectedTool": "get_import_status",
+  "expectedWidget": null,
+  "id": 24,
+  "prompt": "Did import imp-123 finish? How many rows failed?",
+  "readOnly": true
+ },
+ {
+  "expectedTool": "start_sales_report",
+  "expectedWidget": null,
+  "id": 25,
+  "prompt": "Start a sales report for 2025 and pause for my approval",
+  "readOnly": false
+ },
+ {
+  "expectedTool": "generate_sales_report",
+  "expectedWidget": "task-status",
+  "id": 26,
+  "prompt": "Generate the 2025 sales report as a background task",
+  "readOnly": false
+ },
+ {
+  "expectedTool": "get_report_status",
+  "expectedWidget": "task-status",
+  "id": 27,
+  "prompt": "What is the status of report abc-123?",
+  "readOnly": true
+ },
+ {
+  "expectedTool": "approve_report",
+  "expectedWidget": null,
+  "id": 28,
+  "prompt": "Approve and publish that report",
+  "readOnly": false
+ },
+ {
+  "expectedTool": "subscribe_to_events",
+  "expectedWidget": null,
+  "id": 29,
+  "prompt": "Notify me whenever a new order is created",
+  "readOnly": false
+ },
+ {
+  "expectedTool": "list_recent_events",
+  "expectedWidget": null,
+  "id": 30,
+  "prompt": "What happened recently? Any new orders or thresholds crossed?",
+  "readOnly": true
+ }
+]

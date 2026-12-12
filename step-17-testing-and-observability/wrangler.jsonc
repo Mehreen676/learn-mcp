@@ -1,0 +1,180 @@
+{
+	"$schema": "node_modules/wrangler/config-schema.json",
+	// Step 17's own Worker, so it deploys beside (never over) steps 01–16.
+	"name": "learn-mcp-step-17",
+	"main": "src/index.ts",
+	"compatibility_date": "2026-12-11",
+	// Step 17: Workers Logs + traces for structured tool-call logs.
+	"observability": {
+		"enabled": true,
+		"logs": { "enabled": true, "invocation_logs": true },
+		"traces": { "enabled": true, "head_sampling_rate": 1 }
+	},
+	// Better Auth imports Zod both as "zod" and as "zod/v4"; aliasing
+	// guarantees a single Zod copy in the bundle (see step 04's notes).
+	"alias": {
+		"zod/v4": "zod"
+	},
+	"vars": {
+		"BETTER_AUTH_URL": "https://learn-mcp-step-17.mehreen6766.workers.dev"
+	},
+	// Better Auth's database — this step's OWN D1 database, bound as
+	// AUTH_DB. Create it with:
+	//   npx wrangler d1 create learn-mcp-step-17-auth
+	// and paste the database_id it prints in place of the placeholder.
+	// Apply BOTH auth migrations (0000 the Better Auth schema, 0001 the
+	// per-company tier column) with `npm run db:migrate:local` /
+	// `npm run db:migrate:remote`.
+	//
+	// Hyperdrive (step 14): the Worker reaches Neon ONLY through
+	// Hyperdrive and holds no connection string (AGENTS.md, "Copying a
+	// step"). TWO configs, one per database the tenant router can pick:
+	//   HYPERDRIVE           — the SHARED database (this step's Neon
+	//                          branch step-14), as stockroom_app,
+	//                          query caching OFF.
+	//   HYPERDRIVE_DEDICATED — the enterprise company's OWN Neon
+	//                          database, as its stockroom_app, query
+	//                          caching OFF. One config per dedicated
+	//                          company as more enterprise companies
+	//                          arrive; this step ships the first.
+	// Create them with:
+	//   npx wrangler hyperdrive create learn-mcp-step-17-shared --connection-string="<step-12 branch connection string as stockroom_app>"
+	//   npx wrangler hyperdrive create learn-mcp-step-17-dedicated --connection-string="<dedicated database connection string as stockroom_app>"
+	// and paste the ids they print in place of the placeholders. For
+	// local development, wrangler dev uses each binding's local
+	// connection string from the environment variables
+	// CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE and
+	// CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE_DEDICATED
+	// (they must include the password; keep them in a git-ignored
+	// place, never in this file).
+	"hyperdrive": [
+		{
+			"binding": "HYPERDRIVE",
+			"id": "218e56f4487043b2bfa6f92865f11bbb"
+		},
+		{
+			"binding": "HYPERDRIVE_DEDICATED",
+			"id": "81534ca71dee4b0bb8bcc8970580aeed"
+		}
+	],
+	// Per-company settings cache (step 14): settings are stored in
+	// Neon (company_settings) and cached here under tenant-scoped keys
+	// org:<orgId>:settings. This step's OWN namespace — create it with:
+	//   npx wrangler kv namespace create learn-mcp-step-17-settings
+	// and paste the id it prints in place of the placeholder.
+	"kv_namespaces": [
+		{
+			"binding": "SETTINGS_KV",
+			"id": "485139d3f41345378b4dda23401ce017"
+		}
+	],
+	// Workers AI (step 14): the AI binding the search tools embed
+	// questions and new policy documents with (@cf/baai/bge-m3,
+	// 1,024 dimensions). No id to paste — the binding is by name.
+	// Set EMBEDDER=test instead for local runs that must use the
+	// deterministic test embedder with no Cloudflare login.
+	"ai": {
+		"binding": "AI"
+	},
+	"d1_databases": [
+		{
+			"binding": "AUTH_DB",
+			"database_name": "learn-mcp-step-17-auth",
+			"database_id": "4364145e-01ad-447c-b6bc-abb961ff6257",
+			"migrations_dir": "migrations"
+		}
+	],
+	// Durable Objects (step 14): per-user state — a draft order and a
+	// rate-limit counter — in the UserState class (src/user-state.ts).
+	// One object per signed-in user, named org:<orgId>:user:<userId>
+	// from the VERIFIED tenant context (never from tool input), via
+	// the tenantObjectName helper in src/tenant.ts. No id to paste —
+	// the binding is by class name — but the class needs its migration
+	// (tag v1, SQLite-backed storage, the default for new classes):
+	// deploy applies it, and `wrangler dev` applies it locally.
+	"durable_objects": {
+		"bindings": [
+			{
+				"name": "USER_STATE",
+				"class_name": "UserState"
+			}
+		]
+	},
+	"migrations": [
+		{
+			"tag": "v1",
+			"new_sqlite_classes": ["UserState"]
+		}
+	],
+	// Queues (step 14): bulk order imports run in the background.
+	// This Worker is BOTH producer (bulk_import_orders sends batches)
+	// and consumer (the queue() handler in src/index.ts). The step
+	// number in the queue names keeps later steps, which copy this
+	// config, from taking this step's messages — a queue has ONE
+	// consumer. Create both queues first:
+	//   npx wrangler queues create learn-mcp-step-17-order-imports
+	//   npx wrangler queues create learn-mcp-step-17-order-imports-dlq
+	// No ids to paste — queues bind by name. The dead-letter queue
+	// also has this Worker as consumer, so rows whose messages ran
+	// out of retries are marked failed instead of vanishing.
+	"queues": {
+		"producers": [
+			{
+				"binding": "ORDER_IMPORTS_QUEUE",
+				"queue": "learn-mcp-step-17-order-imports"
+			},
+			// Step 15 events queue: create_order publishes outbox
+			// event ids here after committing, so webhook fan-out
+			// never blocks a tool call. Create both queues first:
+			//   npx wrangler queues create learn-mcp-step-17-events
+			//   npx wrangler queues create learn-mcp-step-17-events-dlq
+			{
+				"binding": "EVENTS_QUEUE",
+				"queue": "learn-mcp-step-17-events"
+			}
+		],
+		"consumers": [
+			{
+				"queue": "learn-mcp-step-17-order-imports",
+				"max_batch_size": 10,
+				"max_batch_timeout": 5,
+				"max_retries": 3,
+				"dead_letter_queue": "learn-mcp-step-17-order-imports-dlq"
+			},
+			{
+				"queue": "learn-mcp-step-17-order-imports-dlq",
+				"max_batch_size": 10,
+				"max_batch_timeout": 5,
+				"max_retries": 3
+			},
+			{
+				"queue": "learn-mcp-step-17-events",
+				"max_batch_size": 10,
+				"max_batch_timeout": 5,
+				"max_retries": 3,
+				"dead_letter_queue": "learn-mcp-step-17-events-dlq"
+			},
+			{
+				"queue": "learn-mcp-step-17-events-dlq",
+				"max_batch_size": 10,
+				"max_batch_timeout": 5,
+				"max_retries": 3
+			}
+		]
+	}
+	,
+	// Workflows (step 14): the generate_sales_report durable job.
+	// The class is SalesReportWorkflow (src/report-workflow.ts),
+	// bound as SALES_REPORT_WORKFLOW so the tools can start runs,
+	// read their status and send the approval event. No id to
+	// paste and nothing to create first — deploying registers the
+	// Workflow. The step number in the name keeps later steps'
+	// runs separate from this step's.
+	"workflows": [
+		{
+			"name": "learn-mcp-step-17-sales-report",
+			"binding": "SALES_REPORT_WORKFLOW",
+			"class_name": "SalesReportWorkflow"
+		}
+	]
+}

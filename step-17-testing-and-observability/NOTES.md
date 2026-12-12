@@ -1,0 +1,116 @@
+**Live MCP URL:** https://learn-mcp-step-17.mehreen6766.workers.dev/mcp
+
+# Step 17 — Testing, Evals and Observability
+
+**Name:** Mehreen Asghar Ali
+**GitHub:** Mehreen676 — **Fork:** https://github.com/Mehreen676/learn-mcp
+
+![Hackathon](https://img.shields.io/badge/🏆_FDE_Hackathon-Pakistan-6C3483?style=for-the-badge)
+![Step 17](https://img.shields.io/badge/Step_17-Testing_+_Evals_+_Observability-6C3483?style=for-the-badge)
+![Vitest](https://img.shields.io/badge/Vitest-Workers_Runtime-6E9F18?style=for-the-badge)
+![Evals](https://img.shields.io/badge/Evals-30_Prompts-6C3483?style=for-the-badge)
+![CI](https://img.shields.io/badge/CI-GitHub_Actions-2088FF?style=for-the-badge)
+![Tests](https://img.shields.io/badge/Tests-185%2F185_Passed-2ECC71?style=for-the-badge)
+
+## What I built
+
+Step 16's server as its own Worker `learn-mcp-step-17`, with the
+proof and visibility layer:
+
+- **Tests**: 185 passing (179 inherited + 6 new), Vitest in the
+  Workers runtime with real D1/KV/DO bindings, PGlite for the
+  database layer, cross-tenant isolation suite included. What
+  each layer catches: unit tests catch broken logic, Workers
+  integration tests catch broken wiring/auth, isolation tests
+  catch company leaks, evals catch the model choosing the wrong
+  tool after a description change.
+- **Evals**: `evals/evals.json` — 30 realistic sales-manager
+  prompts with expected tool/widget; `npm run evals` runs the
+  choice-only automated pass through the Claude API (needs a paid
+  Anthropic API key — not run yet, recorded honestly in
+  `evals/RESULTS.md`); manual pass table for claude.ai + ChatGPT
+  in the same file, plus the tool-overlap review.
+- **Observability**: one structured JSON log line per tool call
+  (tool, org, user, duration, result — never arguments/secrets),
+  Workers Logs + traces enabled in `wrangler.jsonc`,
+  `OBSERVABILITY.md` explains where to look when something breaks.
+- **Architecture boundaries**: `ARCHITECTURE.md` lists six rules
+  (only db/neon.ts sets the tenant, only src/db imports the
+  driver, tenant keys built only in tenant.ts, no orgId/userId
+  tool inputs, secrets read only in index/auth, widgets import no
+  server modules); `scripts/check-architecture.sh` enforces them
+  and fails on missing folders.
+- **CI**: `.github/workflows/step-17-ci.yml` runs the architecture
+  check, typecheck and tests on every push (copy to repo root
+  `.github/workflows/` so GitHub runs it).
+
+## Architecture check — deliberate violation proof
+
+I added a direct database-driver import to a tool file on purpose,
+ran the check, and it failed as required (then I undid the edit):
+
+```
+FAIL [only src/db imports the driver] src/index.ts:2709:import { neon } from "@neondatabase/serverless"; // DELIBERATE VIOLATION TEST
+Architecture check FAILED — see ARCHITECTURE.md
+```
+
+After undoing: `Architecture check passed (6 rules).`
+
+## Roman Urdu me samajh
+
+Ab server ke paas saboot hai ke wo sahi kaam karta hai: 185 tests,
+30 eval sawal jo check karte hain ke model sahi tool chunta hai,
+aur har tool call ka record log me. Architecture ke usool likhe hue
+hain aur ek script har change ko check karti hai — agar koi galti
+se boundary cross kare to CI wahin rok deta hai.
+
+## Account-side setup (deploy checklist)
+
+- Neon branch: **step-13 branch reused** (no new migration).
+- D1 `learn-mcp-step-17-auth`, KV `learn-mcp-step-17-settings`,
+  Hyperdrive pair reused from Step 15 (second account at the
+  Free 10/10 Hyperdrive limit; no graded config deleted).
+- Queues: `learn-mcp-step-17-order-imports` + `-dlq`,
+  `learn-mcp-step-17-events` + `-dlq`.
+- Workflow `learn-mcp-step-17-sales-report`.
+- Secrets: `BETTER_AUTH_SECRET`, `CONFIRMATION_SECRET`.
+- Copy `.github/workflows/step-17-ci.yml` to repo root for CI.
+- Manual eval pass in claude.ai + ChatGPT, fill `evals/RESULTS.md`.
+
+## Update — 12 Dec 2026
+
+Deployed on my second Cloudflare account (mehreen6766.workers.dev)
+as `learn-mcp-step-17`. Neon **step-13 branch reused** (Free branch
+limit; no new migration in this step, earlier migrations additive).
+D1 `learn-mcp-step-17-auth`
+(`4364145e-01ad-447c-b6bc-abb961ff6257`), KV
+`learn-mcp-step-17-settings`, Hyperdrive pair reused from Step 15
+(account at Free 10/10 limit), queues
+`learn-mcp-step-17-order-imports` + `-dlq` and
+`learn-mcp-step-17-events` + `-dlq`, workflow
+`learn-mcp-step-17-sales-report`. Company org id
+`7c764aef-8f84-4953-bd41-9bdac5f44499`, seeded from org-demo-a,
+demo policies copied (3 documents, 15 passages, 7 product
+embeddings). Both secrets (`BETTER_AUTH_SECRET`,
+`CONFIRMATION_SECRET`) uploaded with `wrangler secret put`.
+Tests **185/185** passed.
+
+**Claude test PASS (12 Dec 2026):** 2025 sales summary
+**351,160 revenue / 75 orders / 334 units** (September peak
+72,400, November lowest 10,800); return policy answer: unopened
+items **30 days, full refund** (returns document, line 1), opened
+14 days unused/original packaging. Evidence: `claude.png`.
+
+**ChatGPT test PASS (12 Dec 2026):** 2025 sales summary
+**351,160 revenue / 75 orders / 334 units** (September strongest
+month); return policy answer: unopened items **30 days, full
+refund** (returns document, line 1), opened 14 days
+unused/original packaging. Evidence: `chatgpt.png`.
+
+## Reflection (DRAFT — apne alfaz me badalna hai)
+
+- DRAFT: Maine seekha ke tests code ko aur evals model ke behaviour
+  ko pakarte hain — dono alag cheezen hain.
+- DRAFT: Mushkil architecture rules ko aisi check me badalna tha jo
+  jhooti tasalli na de; deliberate violation se proof mila.
+- DRAFT: Agla khud seekhna hai traces ko parhna aur slow tool dhoondna.
