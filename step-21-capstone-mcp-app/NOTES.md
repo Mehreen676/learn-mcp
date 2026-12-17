@@ -132,11 +132,12 @@ tokens or connection strings and call back through the host.
 ## Setup steps (new client / redeploy)
 
 1. `cd step-21-capstone-mcp-app && npm install`
-2. Create resources (ids are TODO placeholders in wrangler.jsonc):
-   `npx wrangler d1 create learn-mcp-step-21-auth`,
-   `npx wrangler kv namespace create learn-mcp-step-21-settings`,
-   queues `learn-mcp-step-21-order-imports{,-dlq}` and
-   `learn-mcp-step-21-events{,-dlq}`; paste D1/KV ids in.
+2. Resources: on the actual 17 Dec deploy the Cloudflare Free D1
+   limit was full, so Step 19's D1/KV were reused (ids already in
+   wrangler.jsonc) instead of creating `learn-mcp-step-21-auth` /
+   `learn-mcp-step-21-settings`; queues are
+   `learn-mcp-step-21-order-imports{,-dlq}` and
+   `learn-mcp-step-21-events{,-dlq}`.
    Hyperdrive: the second Cloudflare account is at the Free
    **10/10 config limit**, so the Step 15 pair is reused (shared
    `218e56f4487043b2bfa6f92865f11bbb`, dedicated
@@ -157,8 +158,9 @@ tokens or connection strings and call back through the host.
 
 ## Known limits and fallbacks
 
-- **Not deployed yet** — live URL, screenshots, defence recording
-  and demo video are TODO placeholders below, not claims.
+- **Deployed and tested 17 Dec 2026** — live URL above;
+  `chatgpt.png` + `claude.png` are real PASS evidence. Defence
+  recording and demo video are still TODO below, not claims.
 - No manager-only PO approval yet: any company member can create
   a PO / receive a delivery (scope + rate limit + audit still
   apply). First paid change if CLIENT.md Q2 says so.
