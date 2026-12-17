@@ -334,3 +334,5 @@ server, OAuth sign-in with my own account), and in a chat inside the
 `list_company_members` returned me as Admin, `create_note` created
 the note "ChatGPT test 4", and `list_notes` listed the notes.
 Screenshot saved as `chatgpt.png` in this folder.
+
+**Defence recording (Step 04):** https://drive.google.com/file/d/11tw8rOK0TZvEB6vFinyhY76YVkxtxvf-/view?usp=sharing
