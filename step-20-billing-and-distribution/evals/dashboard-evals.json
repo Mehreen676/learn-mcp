@@ -1,0 +1,162 @@
+[
+ {
+  "id": 1,
+  "prompt": "Show me a dashboard of how we are doing",
+  "expectedTool": "show_dashboard",
+  "expectedIntent": "overview",
+  "expectedWidget": "dashboard",
+  "readOnly": true
+ },
+ {
+  "id": 2,
+  "prompt": "How did we do overall?",
+  "expectedTool": "show_dashboard",
+  "expectedIntent": "overview",
+  "expectedWidget": "dashboard",
+  "readOnly": true
+ },
+ {
+  "id": 3,
+  "prompt": "Give me a sales overview screen",
+  "expectedTool": "show_dashboard",
+  "expectedIntent": "overview",
+  "expectedWidget": "dashboard",
+  "readOnly": true
+ },
+ {
+  "id": 4,
+  "prompt": "Dashboard please",
+  "expectedTool": "show_dashboard",
+  "expectedIntent": "overview",
+  "expectedWidget": "dashboard",
+  "readOnly": true
+ },
+ {
+  "id": 5,
+  "prompt": "Show monthly sales trend",
+  "expectedTool": "show_dashboard",
+  "expectedIntent": "monthly_trend",
+  "expectedWidget": "dashboard",
+  "readOnly": true
+ },
+ {
+  "id": 6,
+  "prompt": "How did last quarter go?",
+  "expectedTool": "show_dashboard",
+  "expectedIntent": "monthly_trend",
+  "expectedWidget": "dashboard",
+  "readOnly": true
+ },
+ {
+  "id": 7,
+  "prompt": "Revenue by month dashboard",
+  "expectedTool": "show_dashboard",
+  "expectedIntent": "monthly_trend",
+  "expectedWidget": "dashboard",
+  "readOnly": true
+ },
+ {
+  "id": 8,
+  "prompt": "Are sales going up or down?",
+  "expectedTool": "show_dashboard",
+  "expectedIntent": "monthly_trend",
+  "expectedWidget": "dashboard",
+  "readOnly": true
+ },
+ {
+  "id": 9,
+  "prompt": "Who are our top customers?",
+  "expectedTool": "show_dashboard",
+  "expectedIntent": "top_customers",
+  "expectedWidget": "dashboard",
+  "readOnly": true
+ },
+ {
+  "id": 10,
+  "prompt": "Best customers dashboard",
+  "expectedTool": "show_dashboard",
+  "expectedIntent": "top_customers",
+  "expectedWidget": "dashboard",
+  "readOnly": true
+ },
+ {
+  "id": 11,
+  "prompt": "Which customer buys most?",
+  "expectedTool": "show_dashboard",
+  "expectedIntent": "top_customers",
+  "expectedWidget": "dashboard",
+  "readOnly": true
+ },
+ {
+  "id": 12,
+  "prompt": "Customer ranking screen",
+  "expectedTool": "show_dashboard",
+  "expectedIntent": "top_customers",
+  "expectedWidget": "dashboard",
+  "readOnly": true
+ },
+ {
+  "id": 13,
+  "prompt": "Top products dashboard",
+  "expectedTool": "show_dashboard",
+  "expectedIntent": "top_products",
+  "expectedWidget": "dashboard",
+  "readOnly": true
+ },
+ {
+  "id": 14,
+  "prompt": "Which product sells best?",
+  "expectedTool": "show_dashboard",
+  "expectedIntent": "top_products",
+  "expectedWidget": "dashboard",
+  "readOnly": true
+ },
+ {
+  "id": 15,
+  "prompt": "Best selling items screen",
+  "expectedTool": "show_dashboard",
+  "expectedIntent": "top_products",
+  "expectedWidget": "dashboard",
+  "readOnly": true
+ },
+ {
+  "id": 16,
+  "prompt": "Product performance dashboard",
+  "expectedTool": "show_dashboard",
+  "expectedIntent": "top_products",
+  "expectedWidget": "dashboard",
+  "readOnly": true
+ },
+ {
+  "id": 17,
+  "prompt": "Forecast next quarter sales",
+  "expectedTool": "show_dashboard",
+  "expectedIntent": "forecast",
+  "expectedWidget": "dashboard",
+  "readOnly": true
+ },
+ {
+  "id": 18,
+  "prompt": "What will next 3 months look like?",
+  "expectedTool": "show_dashboard",
+  "expectedIntent": "forecast",
+  "expectedWidget": "dashboard",
+  "readOnly": true
+ },
+ {
+  "id": 19,
+  "prompt": "Sales forecast dashboard",
+  "expectedTool": "show_dashboard",
+  "expectedIntent": "forecast",
+  "expectedWidget": "dashboard",
+  "readOnly": true
+ },
+ {
+  "id": 20,
+  "prompt": "Predict upcoming revenue",
+  "expectedTool": "show_dashboard",
+  "expectedIntent": "forecast",
+  "expectedWidget": "dashboard",
+  "readOnly": true
+ }
+]
