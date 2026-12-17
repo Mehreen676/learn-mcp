@@ -1,0 +1,177 @@
+[
+ {
+  "id": 1,
+  "prompt": "Show me our stock levels, lowest first",
+  "expectedTool": "get_stock_levels",
+  "expectedWidget": "stock-table",
+  "readOnly": true
+ },
+ {
+  "id": 2,
+  "prompt": "What is running low in the stockroom?",
+  "expectedTool": "low_stock_report",
+  "expectedWidget": "inventory-dashboard",
+  "readOnly": true
+ },
+ {
+  "id": 3,
+  "prompt": "Weekly stock check please - what should we reorder?",
+  "expectedTool": "low_stock_report",
+  "expectedWidget": "inventory-dashboard",
+  "readOnly": true
+ },
+ {
+  "id": 4,
+  "prompt": "How many units do we have on hand in total?",
+  "expectedTool": "low_stock_report",
+  "expectedWidget": "inventory-dashboard",
+  "readOnly": true
+ },
+ {
+  "id": 5,
+  "prompt": "List our products with their SKUs and stock",
+  "expectedTool": "list_products",
+  "expectedWidget": "stock-table",
+  "readOnly": true
+ },
+ {
+  "id": 6,
+  "prompt": "Find the basmati rice product and its stock",
+  "expectedTool": "list_products",
+  "expectedWidget": "stock-table",
+  "readOnly": true
+ },
+ {
+  "id": 7,
+  "prompt": "Which products are out of stock?",
+  "expectedTool": "get_stock_levels",
+  "expectedWidget": "stock-table",
+  "readOnly": true
+ },
+ {
+  "id": 8,
+  "prompt": "Show only the low-stock items",
+  "expectedTool": "get_stock_levels",
+  "expectedWidget": "stock-table",
+  "readOnly": true
+ },
+ {
+  "id": 9,
+  "prompt": "Who are our suppliers and their lead times?",
+  "expectedTool": "list_suppliers",
+  "expectedWidget": null,
+  "readOnly": true
+ },
+ {
+  "id": 10,
+  "prompt": "Which supplier delivers fastest?",
+  "expectedTool": "list_suppliers",
+  "expectedWidget": null,
+  "readOnly": true
+ },
+ {
+  "id": 11,
+  "prompt": "Show our open purchase orders",
+  "expectedTool": "list_purchase_orders",
+  "expectedWidget": "purchase-order",
+  "readOnly": true
+ },
+ {
+  "id": 12,
+  "prompt": "What deliveries are we still waiting for?",
+  "expectedTool": "list_purchase_orders",
+  "expectedWidget": "purchase-order",
+  "readOnly": true
+ },
+ {
+  "id": 13,
+  "prompt": "List purchase orders that were partially received",
+  "expectedTool": "list_purchase_orders",
+  "expectedWidget": "purchase-order",
+  "readOnly": true
+ },
+ {
+  "id": 14,
+  "prompt": "Create a purchase order to Karachi Wholesale Traders for 40 units of the low rice line",
+  "expectedTool": "create_purchase_order",
+  "expectedWidget": "purchase-order",
+  "readOnly": false
+ },
+ {
+  "id": 15,
+  "prompt": "Order 30 more units from Punjab Foods Distribution",
+  "expectedTool": "create_purchase_order",
+  "expectedWidget": "purchase-order",
+  "readOnly": false
+ },
+ {
+  "id": 16,
+  "prompt": "Raise a PO for the suggested reorder quantities I approved",
+  "expectedTool": "create_purchase_order",
+  "expectedWidget": "purchase-order",
+  "readOnly": false
+ },
+ {
+  "id": 17,
+  "prompt": "The delivery against po-a-1001 arrived in full, book it in",
+  "expectedTool": "receive_delivery",
+  "expectedWidget": "purchase-order",
+  "readOnly": false
+ },
+ {
+  "id": 18,
+  "prompt": "Only 10 of the 40 units arrived today, receive those",
+  "expectedTool": "receive_delivery",
+  "expectedWidget": "purchase-order",
+  "readOnly": false
+ },
+ {
+  "id": 19,
+  "prompt": "Book in today's supplier delivery against our latest purchase order",
+  "expectedTool": "receive_delivery",
+  "expectedWidget": "purchase-order",
+  "readOnly": false
+ },
+ {
+  "id": 20,
+  "prompt": "What is our stock worth at cost?",
+  "expectedTool": "low_stock_report",
+  "expectedWidget": "inventory-dashboard",
+  "readOnly": true
+ },
+ {
+  "id": 21,
+  "prompt": "Give me an inventory overview dashboard",
+  "expectedTool": "low_stock_report",
+  "expectedWidget": "inventory-dashboard",
+  "readOnly": true
+ },
+ {
+  "id": 22,
+  "prompt": "Subscribe me to low-stock alerts",
+  "expectedTool": "subscribe_to_events",
+  "expectedWidget": null,
+  "readOnly": false
+ },
+ {
+  "id": 23,
+  "prompt": "Any stock.low events recently?",
+  "expectedTool": "list_recent_events",
+  "expectedWidget": null,
+  "readOnly": true
+ },
+ {
+  "id": 24,
+  "prompt": "What plan are we on and how many calls have we used?",
+  "expectedTool": "get_my_plan",
+  "expectedWidget": "plan",
+  "readOnly": true
+ },
+ {
+  "id": 25,
+  "prompt": "Search our products for cooking oil",
+  "expectedTool": "list_products",
+  "expectedWidget": "stock-table",
+  "readOnly": true
+ }
+]

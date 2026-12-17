@@ -1,0 +1,16 @@
+-- Step 07 (D1, auth database): each company (organization) gets an
+-- isolation TIER, stored on the organization record itself.
+--
+--   'shared'     — the company's rows live in the shared Neon database,
+--                  in shared tables guarded by row-level security
+--                  (the step 06 arrangement, and the default).
+--   'enterprise' — the company has its OWN dedicated Neon database,
+--                  reached through its own Hyperdrive config by the
+--                  tenant router (src/db/router.ts).
+--
+-- The tier is read on every request by the tenant module
+-- (src/tenant.ts) together with the caller's membership and role, so
+-- moving a company between tiers — or removing a member — takes
+-- effect on the very next call. Existing companies default to
+-- 'shared', which is exactly how they already run.
+ALTER TABLE `organization` ADD COLUMN `tier` text DEFAULT 'shared' NOT NULL;
