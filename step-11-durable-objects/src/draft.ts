@@ -123,37 +123,57 @@ export interface DraftStore {
 	getDraft(): Promise<DraftOrder | null>;
 	addToDraft(input: AddToDraftInput): Promise<DraftOrder>;
 	clearDraft(): Promise<void>;
+	/**
+	 * Atomically take the draft (read + delete as one step), or null
+	 * when there is none. submit_draft claims through this so two
+	 * concurrent submits cannot both create an order from one draft:
+	 * exactly one caller gets the draft, the other gets null.
+	 */
+	takeDraft(): Promise<DraftOrder | null>;
+	/**
+	 * Put a claimed draft back after a failed submit — but only when
+	 * no new draft has been started meanwhile. Returns false when a
+	 * newer draft exists (the claimed one is superseded, not merged).
+	 */
+	restoreDraft(draft: DraftOrder): Promise<boolean>;
 	checkRateLimit(nowMs?: number): Promise<RateLimitResult>;
 }
 
 // --- The submit flow ---------------------------------------------------------
 
 /**
- * Submit the caller's draft as a real order. The draft is validated
- * by the same create_order logic that the create_order tool uses
- * (customer and products must belong to the caller's company, one
- * transaction, nothing half-written), and the draft is cleared ONLY
- * after that order is saved — a failed submit (unknown customer,
- * unknown product, no database) leaves the draft untouched so the
- * user can fix it and try again.
+ * Submit the caller's draft as a real order. The draft is CLAIMED
+ * atomically first (takeDraft: read + delete as one step), so two
+ * concurrent submit_draft calls cannot both create an order from the
+ * same draft — exactly one wins the claim, the other sees an empty
+ * draft. The claimed draft is validated by the same create_order
+ * logic that the create_order tool uses (customer and products must
+ * belong to the caller's company, one transaction, nothing
+ * half-written). A failed submit (unknown customer, unknown product,
+ * no database) restores the draft so the user can fix it and try
+ * again — unless a newer draft was started meanwhile, which wins.
  */
 export async function submitDraftOrder(
 	exec: QueryExecutor,
 	orgId: string,
 	store: DraftStore,
 ): Promise<CreatedOrder> {
-	const draft = await store.getDraft();
+	const draft = await store.takeDraft();
 	if (!draft || draft.items.length === 0) {
 		throw new ToolDataError(
 			"Your draft order is empty. Add at least one item with add_to_draft first.",
 		);
 	}
-	const order = await createOrder(exec, orgId, {
-		customerId: draft.customerId,
-		orderDate: draft.orderDate ?? undefined,
-		items: draft.items,
-	});
-	// The order is saved — only now may the draft go.
-	await store.clearDraft();
-	return order;
+	try {
+		return await createOrder(exec, orgId, {
+			customerId: draft.customerId,
+			orderDate: draft.orderDate ?? undefined,
+			items: draft.items,
+		});
+	} catch (error) {
+		// The order was not saved: give the draft back (best effort —
+		// a newer draft started during the submit supersedes it).
+		await store.restoreDraft(draft).catch(() => false);
+		throw error;
+	}
 }

@@ -23,14 +23,19 @@ import { makeTenantEnvelope, type TenantEnvelope } from "./tenant";
  *   2. Queue: after the commit the tool publishes the event id to
  *      the events Queue (step 12's pattern), so a slow webhook
  *      never blocks create_order. If the publish itself fails, the
- *      outbox row simply stays unpublished — list_recent_events
- *      still returns it, and nothing is lost.
+ *      failure is logged (structured, never silent), the outbox row
+ *      stays unpublished, and the scheduled relay
+ *      (relayUnpublishedEvents, cron) re-publishes unpublished rows
+ *      — list_recent_events returns them either way.
  *   3. Fan-out: the queue consumer loads the event through the
  *      envelope company's scope, finds that company's subscribers
  *      for the event name, re-checks each subscriber is still a
- *      member, records the delivery (the deduplication ledger —
- *      an at-least-once redelivery is ignored), and POSTs to the
- *      subscriber's webhook when they gave one.
+ *      member, POSTs to the subscriber's webhook when they gave
+ *      one, and records the delivery in the deduplication ledger
+ *      ONLY after that POST succeeds — so a failed webhook is
+ *      retried on queue redelivery instead of being permanently
+ *      suppressed by its own ledger row, while a successful one is
+ *      never POSTed twice.
  *
  * Where subscriptions live — the trade-off the step asks about:
  * the fan-out index is the event_subscriptions table in Neon
@@ -137,9 +142,13 @@ function toStoredEvent(row: EventRow): StoredEvent {
 }
 
 /**
- * list_recent_events / events/poll: the caller's company's events,
- * newest first, optionally only those after a cursor event id.
- * Another company's events are unreachable — org scope + RLS.
+ * list_recent_events: the caller's company's events, newest first,
+ * optionally only those after a cursor event id. The cursor is a
+ * keyset on (created_at, event_id) — events sharing the cursor's
+ * timestamp (one bulk-import transaction stamps them identically)
+ * are not skipped. An unknown/foreign cursor is an error, never a
+ * silent jump to the newest page. Another company's events are
+ * unreachable — org scope + RLS.
  */
 export async function listRecentEvents(
 	exec: QueryExecutor,
@@ -148,25 +157,73 @@ export async function listRecentEvents(
 ): Promise<StoredEvent[]> {
 	const limit = Math.min(Math.max(options.limit ?? 20, 1), 100);
 	return forTenant(exec, orgId, async (tx) => {
-		let after: string | null = null;
+		let after: { created_at: string; event_id: string } | null = null;
 		if (options.afterEventId) {
-			const cursor = await tx.query<{ created_at: string }>(
-				`SELECT created_at FROM event_outbox WHERE org_id = $1 AND event_id = $2`,
+			const cursor = await tx.query<{ created_at: string; event_id: string }>(
+				`SELECT created_at, event_id FROM event_outbox WHERE org_id = $1 AND event_id = $2`,
 				[orgId, options.afterEventId],
 			);
-			after = cursor[0]?.created_at ?? null;
+			if (!cursor[0]) {
+				throw new ToolDataError(
+					"That event cursor is not one of your company's events. Start again without a cursor.",
+				);
+			}
+			after = cursor[0];
 		}
 		const rows = await tx.query<EventRow>(
 			`SELECT event_id, name, payload, created_at, published_at
 			 FROM event_outbox
 			 WHERE org_id = $1
 			   AND ($2::text IS NULL OR name = $2)
-			   AND ($3::timestamptz IS NULL OR created_at > $3::timestamptz)
+			   AND ($3::timestamptz IS NULL OR (created_at, event_id) > ($3::timestamptz, $4::text))
 			 ORDER BY created_at DESC, event_id DESC
-			 LIMIT $4`,
-			[orgId, options.name ?? null, after, limit],
+			 LIMIT $5`,
+			[orgId, options.name ?? null, after?.created_at ?? null, after?.event_id ?? null, limit],
 		);
 		return rows.map(toStoredEvent);
+	});
+}
+
+/**
+ * events/poll: occurrences AFTER the cursor, OLDEST first, so a
+ * backlog larger than the limit is paged through in order instead
+ * of the middle being skipped. `truncated` is true when more
+ * events wait beyond this page (fetched as limit + 1).
+ */
+export async function listEventsAfter(
+	exec: QueryExecutor,
+	orgId: string,
+	options: { limit?: number; name?: EventName; afterEventId?: string } = {},
+): Promise<{ events: StoredEvent[]; truncated: boolean }> {
+	const limit = Math.min(Math.max(options.limit ?? 20, 1), 100);
+	return forTenant(exec, orgId, async (tx) => {
+		let after: { created_at: string; event_id: string } | null = null;
+		if (options.afterEventId) {
+			const cursor = await tx.query<{ created_at: string; event_id: string }>(
+				`SELECT created_at, event_id FROM event_outbox WHERE org_id = $1 AND event_id = $2`,
+				[orgId, options.afterEventId],
+			);
+			if (!cursor[0]) {
+				throw new ToolDataError(
+					"That event cursor is not one of your company's events. Start again without a cursor.",
+				);
+			}
+			after = cursor[0];
+		}
+		const rows = await tx.query<EventRow>(
+			`SELECT event_id, name, payload, created_at, published_at
+			 FROM event_outbox
+			 WHERE org_id = $1
+			   AND ($2::text IS NULL OR name = $2)
+			   AND ($3::timestamptz IS NULL OR (created_at, event_id) > ($3::timestamptz, $4::text))
+			 ORDER BY created_at ASC, event_id ASC
+			 LIMIT $5`,
+			[orgId, options.name ?? null, after?.created_at ?? null, after?.event_id ?? null, limit + 1],
+		);
+		return {
+			events: rows.slice(0, limit).map(toStoredEvent),
+			truncated: rows.length > limit,
+		};
 	});
 }
 
@@ -209,6 +266,7 @@ export function webhookUrlError(raw: string): string | null {
 	const ipv4 = host.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
 	if (ipv4) {
 		const [a, b] = [Number(ipv4[1]), Number(ipv4[2])];
+		const c = Number(ipv4[3]);
 		const isPrivate =
 			a === 10 ||
 			a === 127 ||
@@ -216,8 +274,18 @@ export function webhookUrlError(raw: string): string | null {
 			(a === 172 && b >= 16 && b <= 31) ||
 			(a === 192 && b === 168) ||
 			(a === 169 && b === 254) ||
+			(a === 100 && b >= 64 && b <= 127) || // CGNAT 100.64.0.0/10
+			(a === 192 && b === 0 && c === 0) || // 192.0.0.0/24
+			(a === 198 && (b === 18 || b === 19)) || // benchmarking 198.18.0.0/15
 			a >= 224;
 		if (isPrivate) return "The webhook URL must not point at a private or reserved IP address.";
+	}
+	if (host.includes("::ffff:")) {
+		// IPv4-mapped IPv6 (::ffff:127.0.0.1) — judge the embedded IPv4.
+		const mapped = host.split("::ffff:")[1]?.replace(/\]$/, "") ?? "";
+		if (webhookUrlError(`https://${mapped}/`) !== null) {
+			return "The webhook URL must not point at a private or reserved IP address.";
+		}
 	}
 	if (host.includes(":")) {
 		// IPv6 literal: only accept clearly global unicast (2xxx/3xxx).
@@ -321,16 +389,31 @@ export interface EventFanoutResult {
 	duplicatesIgnored: number;
 	skippedNonMembers: number;
 	webhookFailures: number;
+	/**
+	 * True when at least one webhook POST failed transiently: the
+	 * queue consumer must retry the message (the ledger only holds
+	 * successes, so redelivery re-POSTs just the failures) and the
+	 * outbox row stays unpublished for the relay/DLQ path.
+	 */
+	retryNeeded: boolean;
 }
 
 /**
- * Deliver one event to its company's subscribers. Idempotent:
- * the event_deliveries primary key means a redelivered queue
- * message delivers nothing twice. A subscriber removed from the
- * company since subscribing is skipped (authority re-checked at
- * delivery time, step 12's rule). Webhooks are POSTed with
- * redirects refused; a failing webhook is counted, never fatal
- * to the other subscribers.
+ * Deliver one event to its company's subscribers. Subscribers are
+ * chosen by the STORED event's name, never the queue message's —
+ * a mismatched message cannot deliver a payload to the wrong
+ * subscribers. Idempotent per subscriber: the event_deliveries
+ * ledger is written only after a successful webhook POST (or
+ * immediately when there is no webhook), so an at-least-once
+ * redelivery re-POSTs failures and ignores successes. A
+ * subscriber removed from the company since subscribing is
+ * skipped (authority re-checked at delivery time, step 12's
+ * rule). Webhooks are POSTed with redirects refused and a
+ * five-second timeout; a failing webhook is counted and flags
+ * retryNeeded, never fatal to the other subscribers. A stored
+ * URL that no longer passes the SSRF checks is a permanent
+ * configuration failure: counted, ledgered (retrying cannot fix
+ * it), and logged.
  */
 export async function processEventMessage(
 	exec: QueryExecutor,
@@ -345,6 +428,7 @@ export async function processEventMessage(
 		duplicatesIgnored: 0,
 		skippedNonMembers: 0,
 		webhookFailures: 0,
+		retryNeeded: false,
 	};
 
 	const loaded = await forTenant(exec, orgId, async (tx) => {
@@ -354,51 +438,70 @@ export async function processEventMessage(
 			[orgId, message.eventId],
 		);
 		if (events.length === 0) return null;
+		const event = toStoredEvent(events[0]!);
 		const subscribers = await tx.query<{ user_id: string; webhook_url: string | null }>(
 			`SELECT user_id, webhook_url FROM event_subscriptions
 			 WHERE org_id = $1 AND event_name = $2 ORDER BY user_id`,
-			[orgId, message.name],
+			[orgId, event.name],
 		);
-		return { event: toStoredEvent(events[0]!), subscribers };
+		return { event, subscribers };
 	});
 	if (!loaded) return result;
 	result.outcome = "published";
 	const { event, subscribers } = loaded;
+
+	const alreadyDelivered = async (userId: string): Promise<boolean> =>
+		forTenant(exec, orgId, async (tx) => {
+			const rows = await tx.query<{ event_id: string }>(
+				`SELECT event_id FROM event_deliveries
+				 WHERE org_id = $1 AND event_id = $2 AND user_id = $3`,
+				[orgId, event.eventId, userId],
+			);
+			return rows.length > 0;
+		});
+	const recordDelivery = async (userId: string): Promise<boolean> =>
+		forTenant(exec, orgId, async (tx) => {
+			const rows = await tx.query<{ event_id: string }>(
+				`INSERT INTO event_deliveries (org_id, event_id, user_id)
+				 VALUES ($1, $2, $3)
+				 ON CONFLICT (org_id, event_id, user_id) DO NOTHING
+				 RETURNING event_id`,
+				[orgId, event.eventId, userId],
+			);
+			return rows.length > 0;
+		});
 
 	for (const subscriber of subscribers) {
 		if (!(await deps.checkMembership(orgId, subscriber.user_id))) {
 			result.skippedNonMembers++;
 			continue;
 		}
-		const recorded = await forTenant(exec, orgId, async (tx) => {
-			const rows = await tx.query<{ event_id: string }>(
-				`INSERT INTO event_deliveries (org_id, event_id, user_id)
-				 VALUES ($1, $2, $3)
-				 ON CONFLICT (org_id, event_id, user_id) DO NOTHING
-				 RETURNING event_id`,
-				[orgId, event.eventId, subscriber.user_id],
-			);
-			return rows.length > 0;
-		});
-		if (!recorded) {
+		if (await alreadyDelivered(subscriber.user_id)) {
 			result.duplicatesIgnored++;
 			continue;
-		}
-		result.delivered++;
-		if (deps.recordInUserState) {
-			await deps.recordInUserState(orgId, subscriber.user_id, event).catch(() => undefined);
 		}
 		if (subscriber.webhook_url) {
 			// Re-validate at delivery time: a URL stored earlier
 			// must still pass today's checks.
 			if (webhookUrlError(subscriber.webhook_url) !== null) {
 				result.webhookFailures++;
+				console.error(
+					JSON.stringify({
+						event: "event_webhook_url_refused",
+						orgId,
+						eventId: event.eventId,
+						userId: subscriber.user_id,
+					}),
+				);
+				await recordDelivery(subscriber.user_id);
 				continue;
 			}
+			let ok = false;
 			try {
 				const response = await fetchFn(subscriber.webhook_url, {
 					method: "POST",
 					redirect: "manual",
+					signal: AbortSignal.timeout(5000),
 					headers: { "Content-Type": "application/json" },
 					body: JSON.stringify({
 						eventId: event.eventId,
@@ -407,40 +510,119 @@ export async function processEventMessage(
 						data: event.payload,
 					}),
 				});
-				if (response.status < 200 || response.status >= 300) result.webhookFailures++;
+				ok = response.status >= 200 && response.status < 300;
 			} catch {
-				result.webhookFailures++;
+				ok = false;
 			}
+			if (!ok) {
+				// No ledger row: queue redelivery (and, after the
+				// DLQ, the scheduled relay) will POST again.
+				result.webhookFailures++;
+				result.retryNeeded = true;
+				continue;
+			}
+		}
+		if (!(await recordDelivery(subscriber.user_id))) {
+			result.duplicatesIgnored++;
+			continue;
+		}
+		result.delivered++;
+		if (deps.recordInUserState) {
+			await deps.recordInUserState(orgId, subscriber.user_id, event).catch(() => undefined);
 		}
 	}
 
-	await forTenant(exec, orgId, async (tx) => {
-		await tx.query(
-			`UPDATE event_outbox SET published_at = COALESCE(published_at, now())
-			 WHERE org_id = $1 AND event_id = $2`,
-			[orgId, event.eventId],
-		);
-	});
+	if (!result.retryNeeded) {
+		await forTenant(exec, orgId, async (tx) => {
+			await tx.query(
+				`UPDATE event_outbox SET published_at = COALESCE(published_at, now())
+				 WHERE org_id = $1 AND event_id = $2`,
+				[orgId, event.eventId],
+			);
+		});
+	}
 	return result;
 }
 
 /**
- * Publish freshly-written outbox events to the queue, best-effort:
- * the outbox row is the durable record, so a queue failure here
- * loses nothing (list_recent_events still returns the event).
+ * Publish freshly-written outbox events to the queue. The outbox
+ * row is the durable record, so a queue failure here does not
+ * lose the event — but it is never silent either: the failure is
+ * logged structured (event ids only) and reported in the return
+ * value, and the scheduled relay below re-publishes the still-
+ * unpublished row. Callers whose main work already committed
+ * (create_order) surface this in logs, not as a tool error that
+ * would pretend the order did not happen.
  */
 export async function publishEvents(
 	queue: Queue<EventMessage> | undefined,
 	identity: { orgId: string; userId: string; tier: "shared" | "enterprise" },
 	events: Array<{ eventId: string; name: EventName }>,
-): Promise<void> {
-	if (!queue || events.length === 0) return;
+): Promise<{ published: number; failed: number }> {
+	if (events.length === 0) return { published: 0, failed: 0 };
+	if (!queue) {
+		console.error(
+			JSON.stringify({
+				event: "event_publish_failed",
+				orgId: identity.orgId,
+				eventIds: events.map((e) => e.eventId),
+				reason: "EVENTS_QUEUE binding missing",
+			}),
+		);
+		return { published: 0, failed: events.length };
+	}
 	const envelope = makeTenantEnvelope(identity);
-	await queue
-		.sendBatch(
+	try {
+		await queue.sendBatch(
 			events.map((event) => ({
 				body: eventMessage(envelope, identity.tier, event.eventId, event.name),
 			})),
-		)
-		.catch(() => undefined);
+		);
+		return { published: events.length, failed: 0 };
+	} catch (error) {
+		console.error(
+			JSON.stringify({
+				event: "event_publish_failed",
+				orgId: identity.orgId,
+				eventIds: events.map((e) => e.eventId),
+				errorType: error instanceof Error ? error.name : "unknown",
+			}),
+		);
+		return { published: 0, failed: events.length };
+	}
+}
+
+/**
+ * Outbox relay (scheduled/cron): re-publish this company's
+ * unpublished events older than `olderThanMinutes` — the recovery
+ * path for a failed publish, a crashed consumer, or a DLQ'd
+ * message. Safe to run repeatedly: the delivery ledger dedupes
+ * successes, and failed webhooks are exactly what needs another
+ * attempt. The age guard avoids racing a publish still in flight.
+ */
+export async function relayUnpublishedEvents(
+	exec: QueryExecutor,
+	queue: Queue<EventMessage> | undefined,
+	identity: { orgId: string; tier: "shared" | "enterprise" },
+	options: { olderThanMinutes?: number; limit?: number } = {},
+): Promise<{ found: number; published: number; failed: number }> {
+	const olderThan = options.olderThanMinutes ?? 10;
+	const limit = Math.min(Math.max(options.limit ?? 100, 1), 100);
+	const rows = await forTenant(exec, identity.orgId, (tx) =>
+		tx.query<{ event_id: string; name: EventName }>(
+			`SELECT event_id, name FROM event_outbox
+			 WHERE org_id = $1 AND published_at IS NULL
+			   AND created_at < now() - ($2::int * interval '1 minute')
+			 ORDER BY created_at ASC, event_id ASC
+			 LIMIT $3`,
+			[identity.orgId, olderThan, limit],
+		),
+	);
+	if (rows.length === 0) return { found: 0, published: 0, failed: 0 };
+	const result = await publishEvents(
+		queue,
+		{ orgId: identity.orgId, userId: "system-relay", tier: identity.tier },
+		rows.map((row) => ({ eventId: row.event_id, name: row.name })),
+	);
+	return { found: rows.length, ...result };
 }

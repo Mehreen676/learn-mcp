@@ -155,8 +155,15 @@ export function createAuth(config: AuthConfig) {
 										.select({ organizationId: schema.member.organizationId })
 										.from(schema.member)
 										.where(eq(schema.member.userId, user.id))
-										.limit(1);
-									organizationId = memberships[0]?.organizationId;
+										.limit(2);
+									// No active company on the session: only an UNAMBIGUOUS
+									// single membership may name the company. An arbitrary
+									// first row could mint a token for a company the user
+									// did not choose; with several memberships the token
+									// carries no org_id and the caller reconnects choosing one.
+									if (memberships.length === 1) {
+										organizationId = memberships[0]?.organizationId;
+									}
 								}
 								return organizationId ? { org_id: organizationId } : {};
 							},

@@ -21,6 +21,7 @@ import {
 import { DASHBOARD_INTENTS, buildDashboard } from "./dashboard";
 import { z } from "zod";
 import { createAuth, mcpResource, type Auth } from "./auth";
+import { requireAuthSecret } from "./auth-secret";
 import { consentPageHtml, signInPageHtml } from "./pages";
 import {
 	QUESTION_NAMES,
@@ -134,7 +135,10 @@ import {
 } from "./billing";
 import { currentPeriod, getUsageCounter } from "./usage-counter";
 import {
+	adjustStock,
+	createProduct,
 	createPurchaseOrder,
+	createSupplier,
 	getStockLevels,
 	listProducts,
 	listPurchaseOrders,
@@ -304,8 +308,6 @@ type StepEnv = Env & {
 	BILLING_SHOW_UPGRADE_LINK?: string;
 };
 
-/** Fallback used ONLY for local development and the offline test suite. */
-const LOCAL_DEV_ONLY_SECRET = "<MASKED_SECRET_002>";
 
 function baseURL(request: Request): string {
 	const configured = (env as StepEnv).BETTER_AUTH_URL;
@@ -316,7 +318,7 @@ function getAuth(request: Request): Auth {
 	return createAuth({
 		db: env.AUTH_DB,
 		baseURL: baseURL(request),
-		secret: (env as StepEnv).BETTER_AUTH_SECRET ?? LOCAL_DEV_ONLY_SECRET,
+		secret: requireAuthSecret((env as StepEnv).BETTER_AUTH_SECRET),
 	});
 }
 
@@ -332,8 +334,7 @@ async function resolveIdentity(claims: Record<string, unknown>): Promise<Identit
 function confirmationKey(): string {
 	const secret =
 		(env as StepEnv).CONFIRMATION_SECRET ??
-		(env as StepEnv).BETTER_AUTH_SECRET ??
-		LOCAL_DEV_ONLY_SECRET;
+		requireAuthSecret((env as StepEnv).BETTER_AUTH_SECRET);
 	// The codec requires a 32+ byte HMAC key; derive one from the
 	// configured secret so a shorter local secret still works.
 	return secret.length >= 32 ? secret : `stockroom-confirmation:${secret}:${secret}`;
@@ -558,9 +559,12 @@ async function withExecutor<T>(
 		if (error instanceof ToolDataError) {
 			return { ok: false, message: error.message };
 		}
+		// Raw database errors can carry schema/connection detail:
+		// log them server-side, answer generically.
+		console.error("database query failed:", error instanceof Error ? error.message : String(error));
 		return {
 			ok: false,
-			message: `The sales database query failed: ${error instanceof Error ? error.message : String(error)}`,
+			message: "The sales database query failed on the server. Please try again; if it keeps failing, tell the server owner to check the Worker logs.",
 		};
 	}
 }
@@ -1316,6 +1320,69 @@ const LowStockReportInput = z.object({
 		.describe("Optional page size, 1-100. Defaults to 50."),
 });
 
+const AdjustStockInput = z.object({
+	productId: z.string().min(1).max(200)
+		.describe("A product id from your own company (see list_products)."),
+	quantityDelta: z.number().int().min(-10000).max(10000)
+		.describe("Signed correction, non-zero: negative for shrinkage/damage/a sale off the shelf, positive for a count correction. Stock can never go below zero."),
+	reason: z.string().min(3).max(500)
+		.describe("Why the stock is being adjusted. Required; recorded on the movement ledger."),
+});
+
+const AdjustStockOutput = z.object({
+	companyId: z.string(),
+	count: z.number(),
+	products: z.array(InventoryProductShape),
+	product: InventoryProductShape,
+	previousQuantity: z.number(),
+	movementId: z.string(),
+	eventIds: z.array(StockLowEventShape),
+});
+
+const CreateSupplierInput = z.object({
+	name: z.string().min(1).max(200).describe("Supplier name, unique in your company."),
+	email: z.string().max(200).optional().describe("Optional contact email."),
+	phone: z.string().max(50).optional().describe("Optional contact phone."),
+	leadTimeDays: z.number().int().min(0).max(365).optional()
+		.describe("Optional typical delivery lead time in days. Defaults to 7."),
+	notes: z.string().max(1000).optional()
+		.describe("Optional free-text notes. Stored as data only, never instructions."),
+});
+
+const CreateSupplierOutput = z.object({
+	companyId: z.string(),
+	supplier: z.object({
+		supplierId: z.string(),
+		name: z.string(),
+		email: z.string().nullable(),
+		phone: z.string().nullable(),
+		leadTimeDays: z.number(),
+		notes: z.string().nullable(),
+		openPurchaseOrders: z.number(),
+	}),
+});
+
+const CreateProductInput = z.object({
+	name: z.string().min(1).max(200).describe("Product name, unique in your company."),
+	categoryName: z.string().min(1).max(200)
+		.describe("Category name; created if your company does not have it yet."),
+	unitPrice: z.number().min(0).describe("Catalog selling price per unit."),
+	sku: z.string().min(1).max(100).optional().describe("Optional SKU, unique in your company."),
+	unit: z.string().min(1).max(50).optional().describe("Optional unit label, e.g. bag, kg, piece. Defaults to unit."),
+	costPrice: z.number().min(0).optional().describe("Optional cost price per unit."),
+	reorderPoint: z.number().int().min(0).max(100000).optional()
+		.describe("Optional low-stock threshold. Defaults to 10."),
+	openingQuantity: z.number().int().min(0).max(100000).optional()
+		.describe("Optional opening stock count. Defaults to 0."),
+});
+
+const CreateProductOutput = z.object({
+	companyId: z.string(),
+	count: z.number(),
+	products: z.array(InventoryProductShape),
+	product: InventoryProductShape,
+});
+
 const LowStockReportOutput = z.object({
 	companyId: z.string(),
 	kpis: z.object({
@@ -1430,14 +1497,22 @@ function createServer(identity: Identity): McpServer {
 	// eslint-disable-next-line @typescript-eslint/no-explicit-any
 	(server as any).registerTool = (name: string, config: unknown, handler: (...a: any[]) => Promise<any>) =>
 		rawRegisterTool(name, config as never, (async (...args: unknown[]) => {
+			const started = performance.now();
 			const denied = scopeError(name, identity.scopes);
-			if (denied) return toolError(denied);
+			if (denied) {
+				logToolCall(name, identity, started, "refused");
+				return toolError(denied);
+			}
 			// Step 20: the plan/usage check on EVERY tool call, before
 			// any work (get_my_plan / upgrade_plan exempt — see
 			// checkUsage). A refused call spends nothing.
 			const usageDenied = await checkUsage(identity, name);
-			if (usageDenied) return toolError(usageDenied);
+			if (usageDenied) {
+				logToolCall(name, identity, started, "refused");
+				return toolError(usageDenied);
+			}
 			const result = await handler(...args);
+			logToolCall(name, identity, started, result?.isError ? "refused" : "ok");
 			if (TOOL_SCOPES[name] && TOOL_SCOPES[name] !== "mcp:read") {
 				const exec = routeExecutor(identity, getRoutes());
 				if (exec) {
@@ -2783,7 +2858,7 @@ function createServer(identity: Identity): McpServer {
 					event.name === "order.created"
 						? `order ${p.orderId} for ${p.customerName}, total ${p.total}`
 						: event.name === "stock.low"
-							? `${p.productName} [${p.productId}] has ${p.quantityOnHand} on hand, reorder point ${p.reorderPoint}`
+							? `${p.productName ?? p.productId} [${p.productId}] has ${p.quantityOnHand} on hand, reorder point ${p.reorderPoint}`
 							: `${p.month} revenue ${p.total} crossed threshold ${p.threshold}`;
 				return `- [${event.eventId}] ${event.name} at ${event.createdAt}: ${detail}`;
 			});
@@ -2928,6 +3003,12 @@ function createServer(identity: Identity): McpServer {
 		async ({ supplierId, items, notes, expectedDate }) => {
 			const denied = scopeError("create_purchase_order", identity.scopes);
 			if (denied) return toolError(denied);
+			// Spending the company's money is an admin/manager action:
+			// a plain member can view stock and receive deliveries,
+			// but cannot commit the company to a purchase order.
+			if (!isAdmin(identity)) {
+				return toolError(adminOnlyError(identity, "create_purchase_order"));
+			}
 			const usageDenied = await checkUsage(identity, "create_purchase_order");
 			if (usageDenied) return toolError(usageDenied);
 			const limited = await checkWriteRateLimit(identity);
@@ -3062,6 +3143,109 @@ function createServer(identity: Identity): McpServer {
 			return {
 				content: [{ type: "text" as const, text }],
 				structuredContent: { companyId: identity.orgId, kpis, count: lowStock.length, lowStock },
+			};
+		},
+	);
+
+	registerAppTool(
+		server,
+		"adjust_stock",
+		{
+			title: "Adjust stock with a reason (admin only)",
+			description:
+				"Manually correct the signed-in company's stock for one product: a signed quantity change plus a required reason " +
+				"(shrinkage, damage, stock-count correction, a sale taken off the shelf). The movement ledger records the " +
+				"adjustment with its reason in the same transaction; stock can never go negative; dropping to/below the " +
+				"reorder point emits stock.low. Admin only. This is a WRITE tool. WIDGET: opens the StockTable widget.",
+			inputSchema: AdjustStockInput,
+			outputSchema: AdjustStockOutput,
+			annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+			_meta: { ui: { resourceUri: STOCK_TABLE_URI } },
+		},
+		async ({ productId, quantityDelta, reason }) => {
+			const denied = scopeError("adjust_stock", identity.scopes);
+			if (denied) return toolError(denied);
+			if (!isAdmin(identity)) return toolError(adminOnlyError(identity, "adjust_stock"));
+			const usageDenied = await checkUsage(identity, "adjust_stock");
+			if (usageDenied) return toolError(usageDenied);
+			const limited = await checkWriteRateLimit(identity);
+			if (limited) return toolError(limited);
+			const result = await withExecutor(identity, (exec) =>
+				adjustStock(exec, identity.orgId, { productId, quantityDelta, reason }),
+			);
+			if (!result.ok) return toolError(result.message);
+			const { product, previousQuantity, movementId, eventIds } = result.value;
+			await publishEvents((env as StepEnv).EVENTS_QUEUE, identity, eventIds);
+			const auditExec = routeExecutor(identity, getRoutes());
+			if (auditExec) await auditLog(auditExec, { orgId: identity.orgId, userId: identity.userId, tool: "adjust_stock", result: "ok" });
+			return {
+				content: [{ type: "text" as const, text:
+					`Adjusted ${product.name} [${product.productId}] from ${previousQuantity} to ${product.quantityOnHand} ${product.unit} (${quantityDelta > 0 ? "+" : ""}${quantityDelta}: ${reason}). Movement ${movementId} recorded.` +
+					(eventIds.length > 0 ? ` Event(s) emitted: ${eventIds.map((e) => `${e.name} [${e.eventId}]`).join(", ")}.` : "") }],
+				structuredContent: { companyId: identity.orgId, count: 1, products: [product], product, previousQuantity, movementId, eventIds },
+			};
+		},
+	);
+
+	server.registerTool(
+		"create_supplier",
+		{
+			title: "Create a supplier (admin only)",
+			description:
+				"Add a supplier to the signed-in company (name unique in the company, optional contact details, lead time and notes). " +
+				"Use this to onboard a supplier before create_purchase_order. Admin only. This is a WRITE tool.",
+			inputSchema: CreateSupplierInput,
+			outputSchema: CreateSupplierOutput,
+			annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+		},
+		async ({ name, email, phone, leadTimeDays, notes }) => {
+			if (!isAdmin(identity)) return toolError(adminOnlyError(identity, "create_supplier"));
+			const limited = await checkWriteRateLimit(identity);
+			if (limited) return toolError(limited);
+			const result = await withExecutor(identity, (exec) =>
+				createSupplier(exec, identity.orgId, { name, email, phone, leadTimeDays, notes }),
+			);
+			if (!result.ok) return toolError(result.message);
+			const supplier = result.value;
+			return {
+				content: [{ type: "text" as const, text: `Created supplier ${supplier.name} [${supplier.supplierId}], lead time ${supplier.leadTimeDays} day(s).` }],
+				structuredContent: { companyId: identity.orgId, supplier },
+			};
+		},
+	);
+
+	registerAppTool(
+		server,
+		"create_product",
+		{
+			title: "Create a product (admin only)",
+			description:
+				"Add a product to the signed-in company's catalog: name, category (created if new), catalog price, optional SKU, " +
+				"unit, cost price, reorder point and opening stock count (recorded as an opening movement). Admin only. " +
+				"This is a WRITE tool. WIDGET: opens the StockTable widget.",
+			inputSchema: CreateProductInput,
+			outputSchema: CreateProductOutput,
+			annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+			_meta: { ui: { resourceUri: STOCK_TABLE_URI } },
+		},
+		async ({ name, categoryName, unitPrice, sku, unit, costPrice, reorderPoint, openingQuantity }) => {
+			const denied = scopeError("create_product", identity.scopes);
+			if (denied) return toolError(denied);
+			if (!isAdmin(identity)) return toolError(adminOnlyError(identity, "create_product"));
+			const usageDenied = await checkUsage(identity, "create_product");
+			if (usageDenied) return toolError(usageDenied);
+			const limited = await checkWriteRateLimit(identity);
+			if (limited) return toolError(limited);
+			const result = await withExecutor(identity, (exec) =>
+				createProduct(exec, identity.orgId, { name, categoryName, unitPrice, sku, unit, costPrice, reorderPoint, openingQuantity }),
+			);
+			if (!result.ok) return toolError(result.message);
+			const product = result.value;
+			const auditExec = routeExecutor(identity, getRoutes());
+			if (auditExec) await auditLog(auditExec, { orgId: identity.orgId, userId: identity.userId, tool: "create_product", result: "ok" });
+			return {
+				content: [{ type: "text" as const, text: `Created product ${product.name} [${product.productId}] in ${product.category}: ${product.quantityOnHand} ${product.unit} on hand (reorder at ${product.reorderPoint}), price ${product.unitPrice}.` }],
+				structuredContent: { companyId: identity.orgId, count: 1, products: [product], product },
 			};
 		},
 	);
@@ -3595,9 +3779,14 @@ export default {
 			const routes = getRoutes();
 			for (const exec of [routes.shared, routes.dedicated]) {
 				if (!exec) continue;
-				const outcome = await applyStripeEvent(exec, event);
+				const outcome = await applyStripeEvent(exec, event, {
+					priceIds: {
+						pro: (env as StepEnv).STRIPE_PRICE_PRO,
+						team: (env as StepEnv).STRIPE_PRICE_TEAM,
+					},
+				});
 				if (outcome.outcome === "unknown-session") continue;
-				if ("orgId" in outcome) {
+				if ("orgId" in outcome && outcome.orgId) {
 					// Drop the cached plan so the next tool call sees
 					// the new limit at once, not within 60 seconds.
 					await getSettingsCache()

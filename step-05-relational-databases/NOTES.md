@@ -1,4 +1,4 @@
-**Live MCP URL:** _TODO after deploying to my own Cloudflare account: `https://learn-mcp-step-05.mehreen676.workers.dev/mcp`_
+**Live MCP URL:** https://learn-mcp-step-05.mehreen676.workers.dev/mcp
 
 # Step 05 — Relational Databases and Normal Forms with Neon
 
@@ -217,7 +217,7 @@ the tools.
   the test process (see below).
 - `wrangler.jsonc` — this step's own Worker `learn-mcp-step-05`,
   `compatibility_date: "2026-12-03"`, the `zod/v4` alias, the `AUTH_DB`
-  D1 binding (placeholder id — see setup below), the `BETTER_AUTH_URL`
+  D1 binding (its real id is committed in `wrangler.jsonc`), the `BETTER_AUTH_URL`
   var, and **no KV binding and no connection string**.
 - `package.json` / `package-lock.json` — pinned versions: the step 04
   auth stack (`better-auth` / `@better-auth/mcp` / `@better-auth/cimd`
@@ -233,15 +233,14 @@ the tools.
 
 ## Setup values this step uses
 
-These are configuration values, each with a placeholder in the
-committed files:
+The resource ids below are already committed in `wrangler.jsonc`
+(they are identifiers, not secrets); secret values are set
+account-side and never committed:
 
-- **D1 database id** — `wrangler.jsonc` carries
-  `TODO_REPLACE_WITH_YOUR_D1_DATABASE_ID` for the `AUTH_DB` binding
-  (database name `learn-mcp-step-05-auth`). Create the database with
-  `npx wrangler d1 create learn-mcp-step-05-auth` and paste the
-  `database_id` it prints in place of the placeholder; the auth schema
-  is applied with `npm run db:migrate:remote`.
+- **D1 database id** — the real `database_id` for the `AUTH_DB`
+  binding (database name `learn-mcp-step-05-auth`) is committed in
+  `wrangler.jsonc`; the auth schema is applied with
+  `npm run db:migrate:remote`.
 - **Neon project and branch** — this step uses its own Neon branch
   named **`step-05`**. Create the project and the branch in the Neon
   console, apply the business migrations to it with
@@ -254,9 +253,10 @@ committed files:
 - **`BETTER_AUTH_SECRET`** — a long random string (generate one with
   `openssl rand -base64 32`), set as a Worker secret with
   `npx wrangler secret put BETTER_AUTH_SECRET`. Locally it lives in
-  `.dev.vars`. If it is absent entirely, the code falls back to a
-  clearly labelled local-development-only value so the offline tests
-  and `wrangler dev` run; that fallback is never a real secret.
+  `.dev.vars`. There is no fallback secret in the code: if it is absent the
+  Worker refuses to start auth and says so (fail-closed). The offline
+  tests inject a clearly labelled test-only value through the
+  Miniflare bindings in `vitest.config.ts`.
 - **`BETTER_AUTH_URL`** — the Worker's public base URL. In
   `wrangler.jsonc` it is the var
   `https://learn-mcp-step-05.mehreen676.workers.dev`; `.dev.vars`

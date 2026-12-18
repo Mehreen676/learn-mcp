@@ -13,9 +13,8 @@
 		"BETTER_AUTH_URL": "https://learn-mcp-step-14.mehreen6766.workers.dev"
 	},
 	// Better Auth's database — this step's OWN D1 database, bound as
-	// AUTH_DB. Create it with:
-	//   npx wrangler d1 create learn-mcp-step-14-auth
-	// and paste the database_id it prints in place of the placeholder.
+	// AUTH_DB (created with `npx wrangler d1 create
+	// learn-mcp-step-14-auth`; the database_id below is its real id).
 	// Apply BOTH auth migrations (0000 the Better Auth schema, 0001 the
 	// per-company tier column) with `npm run db:migrate:local` /
 	// `npm run db:migrate:remote`.
@@ -23,18 +22,19 @@
 	// Hyperdrive (step 14): the Worker reaches Neon ONLY through
 	// Hyperdrive and holds no connection string (AGENTS.md, "Copying a
 	// step"). TWO configs, one per database the tenant router can pick:
-	//   HYPERDRIVE           — the SHARED database (this step's Neon
-	//                          branch step-14), as stockroom_app,
-	//                          query caching OFF.
+	//   HYPERDRIVE           — the SHARED database (the Neon branch
+	//                          step-13, reused for this step — the
+	//                          free-plan branch limit; see NOTES.md),
+	//                          as stockroom_app, query caching OFF.
 	//   HYPERDRIVE_DEDICATED — the enterprise company's OWN Neon
 	//                          database, as its stockroom_app, query
 	//                          caching OFF. One config per dedicated
 	//                          company as more enterprise companies
 	//                          arrive; this step ships the first.
-	// Create them with:
-	//   npx wrangler hyperdrive create learn-mcp-step-14-shared --connection-string="<step-12 branch connection string as stockroom_app>"
-	//   npx wrangler hyperdrive create learn-mcp-step-14-dedicated --connection-string="<dedicated database connection string as stockroom_app>"
-	// and paste the ids they print in place of the placeholders. For
+	// They were created with `npx wrangler hyperdrive create
+	// learn-mcp-step-14-shared` (step-13 branch connection string as
+	// stockroom_app) and `... learn-mcp-step-14-dedicated`; the ids
+	// below are their real ids. For
 	// local development, wrangler dev uses each binding's local
 	// connection string from the environment variables
 	// CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE and
@@ -53,9 +53,9 @@
 	],
 	// Per-company settings cache (step 14): settings are stored in
 	// Neon (company_settings) and cached here under tenant-scoped keys
-	// org:<orgId>:settings. This step's OWN namespace — create it with:
-	//   npx wrangler kv namespace create learn-mcp-step-14-settings
-	// and paste the id it prints in place of the placeholder.
+	// org:<orgId>:settings. This step's OWN namespace (created with
+	// `npx wrangler kv namespace create learn-mcp-step-14-settings`;
+	// the id below is its real id).
 	"kv_namespaces": [
 		{
 			"binding": "SETTINGS_KV",

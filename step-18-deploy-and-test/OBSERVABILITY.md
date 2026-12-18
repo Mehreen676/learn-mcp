@@ -10,8 +10,13 @@ Every tool call writes one JSON line:
 {"event":"tool_call","tool":"create_order","orgId":"…","userId":"…","durationMs":142,"result":"ok"}
 ```
 
-`result` is `ok`, `error` (tool returned an error result) or
-`threw`. No arguments, secrets or personal data beyond ids.
+`result` is `ok`, `error` (tool returned an error result,
+including scope-denied) or `threw`; failures also carry an
+`errorType` (the error class name, never the message). The line
+is written by the tool-registration wrapper, so every call logs
+exactly once. No arguments, secrets or personal data beyond ids.
+Audit gaps surface the same way: `audit_log_failed` /
+`audit_log_unavailable` error lines (tool/org/user/result only).
 Enabled in `wrangler.jsonc` (`observability.logs`), searched in
 Cloudflare dashboard → Workers → learn-mcp-step-18 → Logs.
 Filter examples: `event = tool_call AND result != ok`,
@@ -47,8 +52,11 @@ or through any tenant-scoped read.
   above 0 means poison messages — check logs for the import id).
 - Report workflow: `get_report_status` tool + dashboard →
   Workflows → learn-mcp-step-18-sales-report instance view.
-- Events: `list_recent_events` tool; delivery failures are in
-  `event_deliveries` (status/error columns).
+- Events: `list_recent_events` tool; `event_deliveries` is the
+  success ledger (a failed webhook has NO row and is retried on
+  queue redelivery, then by the 15-minute scheduled relay).
+  Publish/DLQ/relay failures log structured lines:
+  `event_publish_failed`, `event_dead_lettered`, `event_relay`.
 
 ## First five minutes of an incident
 

@@ -53,9 +53,9 @@ signed-in company ka data dikha sakta hai.
   `learn-mcp-step-19-order-imports(-dlq)` +
   `learn-mcp-step-19-events(-dlq)`, workflow
   `learn-mcp-step-19-sales-report`.
-- **Hyperdrive**: dusra account Free 10-config limit par hai, is
-  liye Step 15 wala pair dobara istemal hoga (shared + dedicated
-  ids wrangler.jsonc me paste karne hain) — wajah yahi limit hai,
+- **Hyperdrive**: dusra account Free 10-config limit par tha, is
+  liye Step 15 wala pair dobara istemal hua (shared + dedicated
+  ids wrangler.jsonc me hain) — wajah yahi limit thi,
   graded configs delete nahi kiye.
 - **Neon**: step-13 branch dobara istemal (branch limit); Step 19
   me koi nayi migration nahi, dashboard maujooda tables par hai.

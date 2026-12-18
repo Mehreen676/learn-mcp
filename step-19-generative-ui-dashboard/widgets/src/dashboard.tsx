@@ -22,6 +22,7 @@ interface DashboardResult {
 	title: string;
 	blocks: Block[];
 	note: string;
+	period?: string;
 }
 
 function Dashboard() {
@@ -63,9 +64,10 @@ function Dashboard() {
 							return (
 								<section key={i}>
 									<h2>{block.title}</h2>
+									{block.rows.length === 0 && <p className="sub">No data yet for this period.</p>}
 									<div role="img" aria-label={block.title}>
-										{block.rows.map((row) => (
-											<div className="bar-row" key={row.label}>
+										{block.rows.map((row, r) => (
+											<div className="bar-row" key={`${row.label}-${r}`}>
 												<span>{row.label}</span>
 												<span className="bar-track">
 													<span
@@ -87,6 +89,7 @@ function Dashboard() {
 							return (
 								<section key={i}>
 									<h2>{block.title}</h2>
+									{block.rows.length === 0 && <p className="sub">No data yet for this period.</p>}
 									<table>
 										<thead>
 											<tr>

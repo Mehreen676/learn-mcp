@@ -1,4 +1,4 @@
-**Live MCP URL:** _TODO after deploying to my own Cloudflare account: `https://learn-mcp-step-07.mehreen676.workers.dev/mcp`_
+**Live MCP URL:** https://learn-mcp-step-07.mehreen676.workers.dev/mcp
 
 # Step 07 — Multi-Tenant MCP Servers and Databases
 
@@ -216,10 +216,10 @@ across the line; **every attempt must fail**, in two halves:
   files; local placeholder connection strings for BOTH Hyperdrive
   bindings.
 - `wrangler.jsonc` — this step's own Worker `learn-mcp-step-07`,
-  `compatibility_date: "2026-12-03"`, the `AUTH_DB` D1 binding
-  (placeholder id), TWO Hyperdrive bindings (`HYPERDRIVE`,
-  `HYPERDRIVE_DEDICATED`, placeholder ids), the `SETTINGS_KV` KV
-  binding (placeholder id), the `BETTER_AUTH_URL` var, and **no
+  `compatibility_date: "2026-12-03"`, the `AUTH_DB` D1 binding, TWO
+  Hyperdrive bindings (`HYPERDRIVE`, `HYPERDRIVE_DEDICATED`) and the
+  `SETTINGS_KV` KV binding (their real ids are committed in
+  `wrangler.jsonc`), the `BETTER_AUTH_URL` var, and **no
   connection string anywhere**.
 - `package.json` / `package-lock.json` — the pinned step 06 stack,
   unchanged versions (`better-auth` family **1.7.29**, `agents`
@@ -233,8 +233,9 @@ across the line; **every attempt must fail**, in two halves:
 
 ## Setup values this step uses
 
-These are configuration values, each with a placeholder in the
-committed files:
+The resource ids below are already committed in `wrangler.jsonc`
+(they are identifiers, not secrets); secret values are set
+account-side and never committed:
 
 - **Neon branch** — this step uses its own branch **`step-07`**,
   created from the `step-06` branch (the shared database). Apply the
@@ -247,26 +248,23 @@ committed files:
   then register the enterprise company in its `tenants` table with
   tier `enterprise` / binding `HYPERDRIVE_DEDICATED` and set its
   organization `tier` to `enterprise` in D1.
-- **Hyperdrive config ids** — `wrangler.jsonc` carries
-  `TODO_REPLACE_WITH_YOUR_SHARED_HYPERDRIVE_CONFIG_ID` and
-  `TODO_REPLACE_WITH_YOUR_DEDICATED_HYPERDRIVE_CONFIG_ID`. Create
-  each config against its database's connection string **as the
-  `stockroom_app` role** (password set account-side, a secret that
-  appears nowhere in this repo), with **query caching off**, and
-  paste the ids in place of the placeholders.
-- **D1 database id** — `wrangler.jsonc` carries
-  `TODO_REPLACE_WITH_YOUR_D1_DATABASE_ID` for `AUTH_DB` (database
-  name `learn-mcp-step-07-auth`); create it with
-  `npx wrangler d1 create learn-mcp-step-07-auth`, paste the id,
-  and apply both auth migrations (`npm run db:migrate:local` /
-  `db:migrate:remote`).
-- **KV namespace id** — `wrangler.jsonc` carries
-  `TODO_REPLACE_WITH_YOUR_KV_NAMESPACE_ID` for `SETTINGS_KV`
-  (namespace `learn-mcp-step-07-settings`); create it with
-  `npx wrangler kv namespace create learn-mcp-step-07-settings` and
-  paste the id.
+- **Hyperdrive config ids** — the real ids for both bindings are
+  committed in `wrangler.jsonc`. Each config was created against its
+  database's connection string **as the `stockroom_app` role**
+  (password set account-side, a secret that appears nowhere in this
+  repo), with **query caching off**.
+- **D1 database id** — the real id for `AUTH_DB` (database name
+  `learn-mcp-step-07-auth`) is committed in `wrangler.jsonc`; both
+  auth migrations are applied with `npm run db:migrate:local` /
+  `db:migrate:remote`.
+- **KV namespace id** — the real id for `SETTINGS_KV` (namespace
+  `learn-mcp-step-07-settings`) is committed in `wrangler.jsonc`.
 - **`BETTER_AUTH_SECRET` / `BETTER_AUTH_URL`** — as in step 06: a
-  long random secret via `wrangler secret put BETTER_AUTH_SECRET`;
+  long random secret via `wrangler secret put BETTER_AUTH_SECRET`.
+  There is no fallback secret in the code: if it is absent the
+  Worker refuses to start auth and says so (fail-closed). The offline
+  tests inject a clearly labelled test-only value through the
+  Miniflare bindings in `vitest.config.ts`.
   the URL var is
   `https://learn-mcp-step-07.mehreen676.workers.dev`.
 
@@ -335,8 +333,8 @@ npm run deploy             # wrangler deploy — once the setup values above are
   shared branch and the dedicated enterprise database), real
   Hyperdrive configs, the real KV namespace, and the real
   Claude/ChatGPT OAuth sign-in against the deployed server — all
-  account-side setup, listed above with placeholder ids in the
-  committed config. Everything those depend on — discovery, JWKS,
+  account-side setup, listed above; the resource ids are committed
+  in `wrangler.jsonc`. Everything those depend on — discovery, JWKS,
   token verification, per-request membership/role/tier resolution,
   the router, the exact SQL, RLS policies and KV keying — is covered
   by the tests and the smoke test above. Per-company SSO is

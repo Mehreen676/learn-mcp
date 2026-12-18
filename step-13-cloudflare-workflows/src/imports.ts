@@ -13,10 +13,12 @@ import type { TenantEnvelope, TenantTier } from "./tenant";
  *
  * Three rules keep this safe:
  *  - Tenant envelope: every message carries { orgId, userId,
- *    requestId } stamped from the VERIFIED token (src/tenant.ts),
- *    plus the tier so the consumer routes to the same database. The
- *    CSV itself never names a company — a `company` column is
- *    refused, so a file can never choose where its rows land.
+ *    requestId } stamped from the VERIFIED token (src/tenant.ts).
+ *    The message also carries the tier at queueing time, but the
+ *    consumer does NOT trust it: it re-reads membership, role and
+ *    tier from D1 before routing (see the queue() handler). The CSV
+ *    itself never names a company — a `company` column is refused,
+ *    so a file can never choose where its rows land.
  *  - Authority at run time: before writing, the consumer re-checks
  *    in D1 that the user who started the import is STILL a member of
  *    that company. If they were removed mid-import, the remaining
@@ -440,4 +442,22 @@ export async function processDeadLetterBatch(
 			);
 		}
 	});
+}
+
+/**
+ * Compensation when queueing itself fails after the import row was
+ * recorded (sendBatch threw): mark the import refused and every row
+ * failed with the reason, so it never sits in "running" forever.
+ * Rows already recorded keep their first outcome, and a batch that
+ * somehow did get queued finds its rows already recorded and writes
+ * nothing — so this is safe even if sendBatch partially succeeded.
+ */
+export async function markImportQueueingFailed(
+	exec: QueryExecutor,
+	orgId: string,
+	importId: string,
+	rows: ImportRowInput[],
+	reason: string,
+): Promise<void> {
+	await markImportRefused(exec, orgId, importId, rows, reason);
 }

@@ -2,7 +2,7 @@ import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { jwt, organization } from "better-auth/plugins";
 import { drizzle } from "drizzle-orm/d1";
-import { eq } from "drizzle-orm";
+import { asc, eq } from "drizzle-orm";
 import { mcp } from "@better-auth/mcp";
 import { cimd } from "@better-auth/cimd";
 import * as schema from "./auth-schema";
@@ -127,7 +127,12 @@ export function createAuth(config: AuthConfig) {
 				loginPage: "/sign-in",
 				consentPage: "/consent",
 				resource,
-				scopes: ["openid", "profile", "email", "offline_access"],
+				// mcp:* scopes are issuable so clients that support them
+				// can request least privilege (e.g. a read-only token);
+				// clients that only request OIDC scopes still connect —
+				// the scope guard then derives the ceiling from the
+				// caller live role (see effectiveScopes in security.ts).
+				scopes: ["openid", "profile", "email", "offline_access", "mcp:read", "mcp:write", "mcp:admin"],
 				// Dynamic Client Registration: the fallback for clients
 				// (such as Claude) that do not present a Client ID
 				// Metadata Document. CIMD below is the preferred path.
@@ -140,26 +145,45 @@ export function createAuth(config: AuthConfig) {
 							// Put the caller's company inside the signed
 							// access token (see the header comment).
 							accessToken: async ({ user, sessionId }) => {
-								if (!user) return {};
-								let organizationId: string | undefined;
-								if (sessionId) {
-									const sessions = await db
-										.select({ activeOrganizationId: schema.session.activeOrganizationId })
-										.from(schema.session)
-										.where(eq(schema.session.id, sessionId))
-										.limit(1);
-									organizationId = sessions[0]?.activeOrganizationId ?? undefined;
-								}
-								if (!organizationId) {
-									const memberships = await db
+							if (!user) return {};
+							let organizationId: string | undefined;
+							if (sessionId) {
+								const sessions = await db
+									.select({ activeOrganizationId: schema.session.activeOrganizationId })
+									.from(schema.session)
+									.where(eq(schema.session.id, sessionId))
+									.limit(1);
+								const active = sessions[0]?.activeOrganizationId ?? undefined;
+								// Only honour the session's active company when the
+								// user is actually a member of it; a stale or
+								// foreign activeOrganizationId must never mint a
+								// token for a company they do not belong to.
+								if (active) {
+									const membership = await db
 										.select({ organizationId: schema.member.organizationId })
 										.from(schema.member)
 										.where(eq(schema.member.userId, user.id))
-										.limit(1);
-									organizationId = memberships[0]?.organizationId;
+										.orderBy(asc(schema.member.createdAt), asc(schema.member.organizationId));
+									if (membership.some((m) => m.organizationId === active)) {
+										organizationId = active;
+									}
 								}
-								return organizationId ? { org_id: organizationId } : {};
-							},
+							}
+							if (!organizationId) {
+								// Deterministic fallback (never an unordered limit(1)
+								// pick): the user's OLDEST membership — the personal
+								// company created at sign-up — with the company id
+								// as a stable tie-breaker.
+								const memberships = await db
+									.select({ organizationId: schema.member.organizationId })
+									.from(schema.member)
+									.where(eq(schema.member.userId, user.id))
+									.orderBy(asc(schema.member.createdAt), asc(schema.member.organizationId))
+									.limit(1);
+								organizationId = memberships[0]?.organizationId;
+							}
+							return organizationId ? { org_id: organizationId } : {};
+						}
 						},
 					},
 				],

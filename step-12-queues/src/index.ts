@@ -13,7 +13,7 @@ import {
 	salesChartHtml,
 } from "./widgets/assets";
 import { z } from "zod";
-import { createAuth, mcpResource, type Auth } from "./auth";
+import { createAuth, mcpResource, requireAuthSecret, type Auth } from "./auth";
 import { consentPageHtml, signInPageHtml } from "./pages";
 import {
 	QUESTION_NAMES,
@@ -33,6 +33,7 @@ import { neonExecutor } from "./db/neon";
 import {
 	adminOnlyError,
 	isAdmin,
+	organizationTier,
 	resolveTenantContext,
 	tenantKey,
 	type TenantContext,
@@ -51,7 +52,6 @@ import {
 } from "./db/settings";
 import { SkillsExtension } from "@modelcontextprotocol/server/ext/skills";
 import {
-	DEFAULT_PLAYBOOK_BUNDLE,
 	getCompanyPlaybook,
 	updateCompanyPlaybook,
 } from "./db/playbook";
@@ -72,6 +72,7 @@ import {
 	createImport,
 	getImportStatus,
 	isStillMember,
+	markImportQueueingFailed,
 	parseImportCsv,
 	processDeadLetterBatch,
 	processImportBatch,
@@ -204,9 +205,6 @@ type StepEnv = Env & {
 	ORDER_IMPORTS_QUEUE?: Queue<ImportMessage>;
 };
 
-/** Fallback used ONLY for local development and the offline test suite. */
-const LOCAL_DEV_ONLY_SECRET = "<MASKED_SECRET_002>";
-
 function baseURL(request: Request): string {
 	const configured = (env as StepEnv).BETTER_AUTH_URL;
 	return (configured ?? new URL(request.url).origin).replace(/\/$/, "");
@@ -216,7 +214,7 @@ function getAuth(request: Request): Auth {
 	return createAuth({
 		db: env.AUTH_DB,
 		baseURL: baseURL(request),
-		secret: (env as StepEnv).BETTER_AUTH_SECRET ?? LOCAL_DEV_ONLY_SECRET,
+		secret: requireAuthSecret((env as StepEnv).BETTER_AUTH_SECRET),
 	});
 }
 
@@ -754,7 +752,12 @@ function createServer(identity: Identity): McpServer {
 			loadPlaybook: async () => {
 				const exec = routeExecutor(identity, getRoutes());
 				if (!exec) {
-					return { ...DEFAULT_PLAYBOOK_BUNDLE };
+					// Honest failure: the SkillSource turns this into an
+					// explicit "could not be loaded" playbook, never a
+					// default empty one that looks like target 0.
+					throw new Error(
+						"The sales database is not configured for this company's tier (Hyperdrive binding missing), so the company playbook cannot be loaded.",
+					);
 				}
 				const { bundle } = await getCompanyPlaybook(exec, identity, getSettingsCache());
 				return bundle;
@@ -1048,21 +1051,7 @@ function createServer(identity: Identity): McpServer {
 					"WHERE member.user_id = ? ORDER BY member.created_at ASC",
 			)
 				.bind(identity.userId)
-				.all<{ companyId: string; name: string; role: string; tier: string }>()
-				.catch(async () => {
-					// Local D1 without migration 0001 applied yet: the tier
-					// column is absent, and every company is shared-tier.
-					const fallback = await env.AUTH_DB.prepare(
-						"SELECT organization.id AS companyId, organization.name AS name, member.role AS role " +
-							"FROM member JOIN organization ON organization.id = member.organization_id " +
-							"WHERE member.user_id = ? ORDER BY member.created_at ASC",
-					)
-						.bind(identity.userId)
-						.all<{ companyId: string; name: string; role: string }>();
-					return {
-						results: fallback.results.map((row) => ({ ...row, tier: "shared" })),
-					};
-				});
+				.all<{ companyId: string; name: string; role: string; tier: string }>();
 			const companies = result.results.map((row) => ({
 				...row,
 				active: row.companyId === identity.orgId,
@@ -1589,11 +1578,31 @@ function createServer(identity: Identity): McpServer {
 			const importId = created.value;
 			const batches = chunkImportRows(rows);
 			const envelope = makeTenantEnvelope(identity);
-			await queue.sendBatch(
-				batches.map((batch) => ({
-					body: { envelope, tier: identity.tier, importId, rows: batch } satisfies ImportMessage,
-				})),
-			);
+			try {
+				await queue.sendBatch(
+					batches.map((batch) => ({
+						body: { envelope, tier: identity.tier, importId, rows: batch } satisfies ImportMessage,
+					})),
+				);
+			} catch {
+				// The import row exists but queueing failed: compensate so
+				// it does not sit in "running" forever with no batches.
+				const compensated = await withExecutor(identity, (exec) =>
+					markImportQueueingFailed(
+						exec,
+						identity.orgId,
+						importId,
+						rows,
+						"Refused: the import could not be queued, so no rows were written. Try the import again.",
+					),
+				);
+				return toolError(
+					`Import ${importId} could not be queued, so no rows were imported. ` +
+						(compensated.ok
+							? "It has been marked refused; try the import again."
+							: "It could not be marked refused either; check it with get_import_status before retrying."),
+				);
+			}
 			return {
 				content: [{ type: "text" as const, text:
 					`Import ${importId} started for your company: ${rows.length} row(s) queued in ${batches.length} batch(es). ` +
@@ -1681,8 +1690,25 @@ export default {
 				continue;
 			}
 			const body = parsed.data as ImportMessage;
+			// Authority + routing are re-read from D1 NOW: membership,
+			// role and tier come from the member/organization records,
+			// never from the tier stamped into the message. A removed
+			// starter resolves to no context; the organization's current
+			// tier still routes the batch so it can be marked refused.
+			const context = await resolveTenantContext(env.AUTH_DB, {
+				sub: body.envelope.userId,
+				org_id: body.envelope.orgId,
+			});
+			const tier = context?.tier ?? (await organizationTier(env.AUTH_DB, body.envelope.orgId));
+			if (!tier) {
+				// Unknown company or unreadable tier: fail closed. A
+				// retry cannot fix a forged/stale envelope, so ack it.
+				console.error("Dropping import message: company tier cannot be established.");
+				message.ack();
+				continue;
+			}
 			const exec = routeExecutor(
-				{ orgId: body.envelope.orgId, userId: body.envelope.userId, role: "member", tier: body.tier, clientId: "" },
+				{ orgId: body.envelope.orgId, userId: body.envelope.userId, role: context?.role ?? "member", tier, clientId: "" },
 				getRoutes(),
 			);
 			if (!exec) {

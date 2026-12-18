@@ -37,7 +37,8 @@ BETTER_AUTH_URL=http://localhost:8787
 #
 # `npm run embed` runs on your machine, outside the Worker. With the
 # two variables below set it calls the real model over the Workers AI
-# REST API; without them it uses the test embedder. Keep the token in a
+# REST API; without them it REFUSES to run (EMBEDDER=test is the only
+# opt-in to test vectors, for a local test database). Keep the token in a
 # git-ignored file, and note the name: WORKERS_AI_API_TOKEN, never
 # CLOUDFLARE_API_TOKEN (Wrangler would use that one for deploys too).
 #   WORKERS_AI_API_TOKEN=<redacted>

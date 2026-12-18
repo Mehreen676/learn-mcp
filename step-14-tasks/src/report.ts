@@ -336,3 +336,69 @@ export async function markReportRefused(
 		),
 	);
 }
+
+/**
+ * Mark a report failed (Workflow retries exhausted, or the Workflow
+ * could not be created after the row was recorded) so it never sits
+ * in "running" forever. Terminal states are never overwritten.
+ */
+export async function markReportFailed(
+	exec: QueryExecutor,
+	orgId: string,
+	reportId: string,
+	reason: string,
+): Promise<void> {
+	await forTenant(exec, orgId, (tx) =>
+		tx.query(
+			`UPDATE reports SET status = 'failed', refusal_reason = $3, updated_at = now()
+			 WHERE org_id = $1 AND report_id = $2 AND status NOT IN ('published', 'cancelled', 'refused')`,
+			[orgId, reportId, reason],
+		),
+	);
+}
+
+/**
+ * Mark a report task cancelled with a reason (starter declined, did
+ * not confirm in time, or was removed while input was required).
+ * Cancelled is a task lifecycle end, not a failure. Published and
+ * already-cancelled reports are never overwritten.
+ */
+export async function markReportCancelled(
+	exec: QueryExecutor,
+	orgId: string,
+	reportId: string,
+	reason: string,
+): Promise<void> {
+	await forTenant(exec, orgId, (tx) =>
+		tx.query(
+			`UPDATE reports SET status = 'cancelled', refusal_reason = $3, updated_at = now()
+			 WHERE org_id = $1 AND report_id = $2 AND status NOT IN ('published', 'cancelled')`,
+			[orgId, reportId, reason],
+		),
+	);
+}
+
+/**
+ * Authority re-check for a task waiting on its starter's
+ * confirmation: if the starter is no longer a member of the company,
+ * the task ends CANCELLED now — it does not sit in input_required
+ * until the confirmation timeout and then fail. Returns true when
+ * the task was cancelled this way.
+ */
+export async function cancelReportIfStarterRemoved(
+	exec: QueryExecutor,
+	orgId: string,
+	report: ReportRecord,
+	deps: PublishDeps,
+): Promise<boolean> {
+	if (report.status !== "waiting_confirmation") return false;
+	const starterRole = await deps.memberRole(orgId, report.startedBy);
+	if (starterRole !== null) return false;
+	await markReportCancelled(
+		exec,
+		orgId,
+		report.reportId,
+		"Cancelled: the user who started this task is no longer a member of the company, so the report was not run.",
+	);
+	return true;
+}

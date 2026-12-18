@@ -1,4 +1,4 @@
-**Live MCP URL:** _TODO after deploying to my own Cloudflare account: `https://learn-mcp-step-02.<my-subdomain>.workers.dev/mcp`_
+**Live MCP URL:** https://learn-mcp-step-02.mehreen676.workers.dev/mcp
 
 # Step 02 — Designing Good Tools: a notes toolset in Workers KV
 
@@ -77,8 +77,8 @@ before a delete, and recoverable errors turn mistakes into retries.
 - `test/index.test.ts` — Vitest integration tests in the Workers runtime,
   calling the real `/mcp` endpoint against the local (Miniflare) KV.
 - `wrangler.jsonc` — this step's own Worker `learn-mcp-step-02`,
-  `compatibility_date: "2026-12-02"`, and the `NOTES` KV binding (with a
-  placeholder namespace id to replace before deploying — see below).
+  `compatibility_date: "2026-12-02"`, and the `NOTES` KV binding (its real namespace id is committed in
+  `wrangler.jsonc`; a namespace id is an identifier, not a secret).
 - `package.json` / `package-lock.json` — pinned versions, same stack as
   step 01: `agents` 0.34.1 with `@modelcontextprotocol/server` **2.4.0**
   (SDK v2, never the v1 `@modelcontextprotocol/sdk`), `zod` 4.6.7,
@@ -122,26 +122,13 @@ Verified locally on 2026-12-02 (before deployment):
   `26c68b07-2607-4323-9c64-176d4c9a5a78`; `get_note` with that id returned
   the same note; and `list_notes` filtered to Karachi Foods listed it.
 
-## ⚠️ The one extra deploy step for this step (KV namespace)
+## The one extra deploy step for this step (KV namespace) — done
 
-Step 02 needs one thing step 01 did not: **create the KV namespace and put
-its real id in the config before deploying**, otherwise the deployed Worker
-has nowhere to store notes.
-
-```bash
-npx wrangler kv namespace create learn-mcp-step-02-notes
-```
-
-Wrangler prints an `id`. Open `wrangler.jsonc` and replace
-`TODO_REPLACE_WITH_YOUR_KV_NAMESPACE_ID` with that id, then:
-
-```bash
-npx wrangler login   # my own Cloudflare account, if not already logged in
-npm run deploy
-```
-
-Then replace the TODO at the top of this file with the live URL:
-`https://learn-mcp-step-02.<my-subdomain>.workers.dev/mcp`.
+Step 02 needs one thing step 01 did not: **a KV namespace for the
+notes**. It was created with
+`npx wrangler kv namespace create learn-mcp-step-02-notes` and its
+real id is committed in `wrangler.jsonc`, so deploying is just
+`npm run deploy`. The live URL is at the top of this file.
 
 ## Five prompts to test tool selection (worded as a user would)
 
@@ -159,13 +146,13 @@ If a tool is ever not picked, the fix is in the words: check that the tool's
 name and the first words of its description use the words the user just
 used.
 
-Still to do by me (needs my own accounts, so it cannot be done for me):
+Deploy checklist (all done — see the update below):
 
-- [ ] Create the KV namespace and paste its id into `wrangler.jsonc`
-- [ ] `npm run deploy`, then put the live `/mcp` URL at the top of this file
-- [ ] Connect the server in Claude and ChatGPT, try the five prompts above
-- [ ] Save screenshots as `claude.png` and `chatgpt.png` in this folder
-- [ ] Review, commit and tag `step-02-done` myself in GitHub Desktop
+- [x] Create the KV namespace and paste its id into `wrangler.jsonc`
+- [x] `npm run deploy`, then put the live `/mcp` URL at the top of this file
+- [x] Connect the server in Claude and ChatGPT, try the five prompts above
+- [x] Save screenshots as `claude.png` and `chatgpt.png` in this folder
+- [x] Review, commit and tag `step-02-done` myself in GitHub Desktop
 
 **Update — 9 Dec 2026:** All of the above is done: the server is deployed,
 the live URL is at the top of this file, and the step is committed and

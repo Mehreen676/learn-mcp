@@ -9,6 +9,8 @@ import type { QueryExecutor } from "./db/queries";
 import {
 	computeReportSummary,
 	createReportRow,
+	markReportCancelled,
+	markReportFailed,
 	markReportRefused,
 	publishReport,
 	setReportStatus,
@@ -94,6 +96,34 @@ export class SalesReportWorkflow extends WorkflowEntrypoint<
 		event: Readonly<WorkflowEvent<ReportParams>>,
 		step: WorkflowStep,
 	): Promise<{ reportId: string; status: string }> {
+		try {
+			return await this.runReport(event, step);
+		} catch (error) {
+			// A step exhausted its retries (or the run failed some
+			// other unexpected way): mark the row failed so it never
+			// sits in "running" forever, then rethrow so the Workflow
+			// instance itself also ends failed. Best effort — if the
+			// database is the thing that is down, this cannot land.
+			try {
+				const exec = executorForParams(this.env, event.payload);
+				await markReportFailed(
+					exec,
+					event.payload.envelope.orgId,
+					event.instanceId,
+					"Failed: the report job hit an unexpected error and its retries ran out, so the report was not published. Start a new report to try again.",
+				);
+			} catch {
+				// Nothing more can be recorded; the rethrow below is
+				// the honest signal.
+			}
+			throw error;
+		}
+	}
+
+	private async runReport(
+		event: Readonly<WorkflowEvent<ReportParams>>,
+		step: WorkflowStep,
+	): Promise<{ reportId: string; status: string }> {
 		const params = event.payload;
 		const { orgId, userId } = params.envelope;
 		const reportId = event.instanceId;
@@ -124,13 +154,18 @@ export class SalesReportWorkflow extends WorkflowEntrypoint<
 				confirmation.payload.userId === userId &&
 				(await memberRole(this.env.AUTH_DB, orgId, userId)) !== null;
 			if (!confirmedByStarter) {
+				// Decline, confirmation timeout, a confirmer who is not
+				// the starter, or a starter removed meanwhile: the task
+				// ends CANCELLED, not failed.
 				const reason =
-					"Cancelled: the large report was not confirmed by the user who started it (or that user is no longer a member of the company).";
+					confirmation === null
+						? "Cancelled: the large report was not confirmed within 24 hours, so it was not run."
+						: "Cancelled: the large report was not confirmed by the user who started it (or that user is no longer a member of the company), so it was not run.";
 				await step.do("mark-cancelled", retry, async () => {
-					await markReportRefused(exec, orgId, reportId, reason);
-					return { status: "refused" };
+					await markReportCancelled(exec, orgId, reportId, reason);
+					return { status: "cancelled" };
 				});
-				return { reportId, status: "refused" };
+				return { reportId, status: "cancelled" };
 			}
 			await step.do("mark-confirmed", retry, async () => {
 				await setReportStatus(exec, orgId, reportId, "running");

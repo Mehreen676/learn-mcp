@@ -1,4 +1,6 @@
+/// <reference types="@cloudflare/vitest-plugin/types" />
 import { env, exports } from "cloudflare:workers";
+import { runInDurableObject } from "cloudflare:test";
 import { beforeAll, describe, expect, it } from "vitest";
 import migrationSql from "../migrations/0000_auth_schema.sql?raw";
 import tierMigrationSql from "../migrations/0001_tenant_tier.sql?raw";
@@ -419,6 +421,27 @@ describe("step 11 alarm: a draft left untouched for 24 hours is cleared", () => 
 		const kept = await stub.expireStaleDraft(Date.now() + DRAFT_TTL_MS - 1000);
 		expect(kept).toBe(false);
 		expect((await stub.getDraft())?.customerId).toBe("cust-b-2");
+		await stub.clearDraft();
+	});
+});
+
+describe("step 11 alarm reschedule", () => {
+	it("an early alarm fire reschedules instead of leaving the draft to live forever", async () => {
+		const stub = userStateStub(ORG_B, "user-alarm-reschedule");
+		await stub.addToDraft({ customerId: "cust-b-1", productId: "prod-b-1", quantity: 1 });
+		const state = await stub.getState();
+		const touchedAt = state.draftTouchedAt!;
+		// Simulate the alarm firing an hour early: the runtime
+		// consumes the alarm, then expireStaleDraft runs.
+		const alarmAt = await runInDurableObject(stub, async (instance, ctx) => {
+			await ctx.storage.deleteAlarm();
+			const cleared = await instance.expireStaleDraft(touchedAt + 60 * 60 * 1000);
+			expect(cleared).toBe(false);
+			return ctx.storage.getAlarm();
+		});
+		// Rescheduled for exactly when the draft goes stale.
+		expect(alarmAt).toBe(touchedAt + DRAFT_TTL_MS);
+		expect((await stub.getDraft())?.customerId).toBe("cust-b-1");
 		await stub.clearDraft();
 	});
 });

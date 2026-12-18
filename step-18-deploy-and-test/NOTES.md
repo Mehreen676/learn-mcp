@@ -10,7 +10,7 @@
 ![Milestone](https://img.shields.io/badge/🎓_Milestone-Defence_Step-C0392B?style=for-the-badge)
 ![Environments](https://img.shields.io/badge/Environments-Staging_+_Production-6C3483?style=for-the-badge)
 ![CI/CD](https://img.shields.io/badge/CI%2FCD-Tests_Gate_Deploys-2088FF?style=for-the-badge)
-![Tests](https://img.shields.io/badge/Tests-185%2F185_Passed-2ECC71?style=for-the-badge)
+![Tests](https://img.shields.io/badge/Tests-200%2F200_Passed-2ECC71?style=for-the-badge)
 
 **Defence recording:** TODO — Google Drive link (anyone with link),
 under 5 minutes, my own voice: it works, one tool end to end, one
@@ -22,17 +22,20 @@ Step 17's server as its own Worker `learn-mcp-step-18`, production
 ready:
 
 - **Environments**: production is the top-level wrangler config;
-  `env.staging` is a separate Worker
+  `env.staging` DEFINES a separate Worker
   (`learn-mcp-step-18-staging`) with its OWN D1, KV, Hyperdrive
   pair, queues, workflow and secrets — no tenant data or settings
-  shared between environments. `npm run deploy:staging` /
-  `npm run deploy:production`.
-- **CI/CD**: `.github/workflows/step-18-cicd.yml` — tests and the
-  architecture check on every push, merge to main deploys
-  staging, the step-17 eval script gates against staging, and
-  production needs a manual workflow run (approval). Copy to repo
-  root `.github/workflows/` to activate; needs
-  `CLOUDFLARE_API_TOKEN` / `CLOUDFLARE_ACCOUNT_ID` repo secrets.
+  shared between environments. Staging is NOT deployed yet: its
+  resource IDs in `wrangler.jsonc` are still TODOs.
+  `npm run deploy:staging` / `npm run deploy:production`.
+- **CI/CD**: repo-root `.github/workflows/step-18-cicd.yml` —
+  architecture check, typecheck and tests on every push/PR
+  touching this step. Staging deploy, the eval gate and
+  production deploy are manual `workflow_dispatch` runs only (a
+  push never deploys), each failing clearly if its repo secrets
+  (`CLOUDFLARE_API_TOKEN` / `CLOUDFLARE_ACCOUNT_ID`, and for evals
+  `ANTHROPIC_API_KEY` / `EVAL_MCP_TOKEN`) are missing; production
+  additionally requires the evals gate to pass in the same run.
 - **Cross-client test plan**: `TEST-PLAN.md` — 15 rows covering
   every tool and widget in claude.ai, Claude Desktop and ChatGPT,
   with expected demo data and known client differences.

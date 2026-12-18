@@ -5,8 +5,8 @@ import {
 } from "@modelcontextprotocol/server/ext/skills";
 import type { TenantContext } from "../tenant";
 import {
-	DEFAULT_PLAYBOOK_BUNDLE,
 	renderPlaybookSkill,
+	renderPlaybookUnavailableSkill,
 	type CompanyPlaybookBundle,
 } from "../db/playbook";
 import { MONTHLY_SALES_REVIEW_SKILL_MD } from "./monthly-sales-review-content";
@@ -48,12 +48,12 @@ import { MONTHLY_SALES_REVIEW_SKILL_MD } from "./monthly-sales-review-content";
  *
  * The playbook loader is injected so the same source runs in the
  * Worker (loader = the tenant router + the settings cache) and in
- * the offline tests (loader = PGlite). When no database is
- * reachable the loader resolves to the DEFAULT bundle rather than
- * failing the whole skills surface — the skill still lists, with
- * the company's (empty) default playbook, exactly as
- * get_company_settings answers with defaults when a company has no
- * settings row yet.
+ * the offline tests (loader = PGlite). When the loader fails (no
+ * database reachable or configured) the served playbook is an
+ * explicit "could not be loaded" error state — never the default
+ * empty bundle, which would make an outage look like target 0. A
+ * company with no settings ROW still gets the defaults, because
+ * that read succeeds and returns them.
  */
 
 export const SHARED_SKILL_NAME = "monthly-sales-review";
@@ -87,15 +87,15 @@ export function createSkillSource(deps: SkillSourceDeps): SkillSource {
 
 	function playbook(): Promise<{ entry: Skill; content: string }> {
 		playbookPromise ??= (async () => {
-			let bundle: CompanyPlaybookBundle;
+			let content: string;
 			try {
-				bundle = await deps.loadPlaybook();
+				const bundle: CompanyPlaybookBundle = await deps.loadPlaybook();
+				content = renderPlaybookSkill(ctx.orgId, bundle);
 			} catch {
-				// No database reachable (offline runs): serve the
-				// default playbook rather than failing skills/list.
-				bundle = { ...DEFAULT_PLAYBOOK_BUNDLE };
+				// Surface the failure honestly: an explicit error-state
+				// playbook, not a default empty one (target 0).
+				content = renderPlaybookUnavailableSkill(ctx.orgId);
 			}
-			const content = renderPlaybookSkill(ctx.orgId, bundle);
 			const entry = await skillEntry(`${ctx.orgId}/${PLAYBOOK_SKILL_NAME}`, {
 				"SKILL.md": content,
 			});

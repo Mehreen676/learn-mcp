@@ -12,7 +12,7 @@
 ![Durable Objects](https://img.shields.io/badge/Durable_Objects-UserState-F38020?style=for-the-badge)
 ![Neon](https://img.shields.io/badge/Neon_Postgres-Transactional_Outbox-00E599?style=for-the-badge)
 ![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?style=for-the-badge&logo=typescript&logoColor=white)
-![Tests](https://img.shields.io/badge/Tests-167%2F167_Passed-2ECC71?style=for-the-badge)
+![Tests](https://img.shields.io/badge/Tests-175%2F175_Passed-2ECC71?style=for-the-badge)
 
 ## What I built
 
@@ -41,14 +41,18 @@ How an event travels:
 2. **Queue**: after the commit, the tool publishes the event id to
    the `learn-mcp-step-15-events` Queue (step 12's pattern), so a
    slow webhook never blocks `create_order`. If publishing fails,
-   the outbox row stays and `list_recent_events` still returns it.
+   the failure is logged, the outbox row stays unpublished, a
+   15-minute scheduled relay re-publishes unpublished rows, and
+   `list_recent_events` returns the event either way.
 3. **Fan-out**: the consumer loads the event in the envelope
-   company's scope, finds that company's subscribers, re-checks
-   each is still a member, records the delivery in the
-   `event_deliveries` ledger (so an at-least-once redelivery is
-   ignored, not delivered twice), mirrors it into the user's
-   `UserState` Durable Object, and POSTs to their webhook if they
-   gave one.
+   company's scope, finds that company's subscribers for the
+   stored event name, re-checks each is still a member, POSTs to
+   their webhook if they gave one, and records the delivery in
+   the `event_deliveries` ledger ONLY after that POST succeeds —
+   so a failed webhook is retried on redelivery instead of being
+   permanently suppressed, and a successful one is not POSTed
+   twice. It also mirrors the event into the user's `UserState`
+   Durable Object.
 
 Tools: `subscribe_to_events` (optional https webhook),
 `unsubscribe_from_events`, and `list_recent_events` — the fallback
@@ -132,8 +136,7 @@ deta hai — duplicate delivery se koi nuqsan nahi hota.
 
 ## Tests
 
-167/167 passing locally (157 inherited + 10 new in
-`test/events.test.ts`), typecheck clean. The new tests prove: the
+175/175 passing locally, typecheck clean. The new tests prove: the
 outbox row joins the order's transaction, a rolled-back order sends
 no event, the threshold fires exactly once per crossing, one
 company never receives another company's events, a duplicate

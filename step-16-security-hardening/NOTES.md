@@ -11,7 +11,7 @@
 ![MCP Events](https://img.shields.io/badge/MCP_Events-io.modelcontextprotocol%2Fevents-6C3483?style=for-the-badge)
 ![Neon](https://img.shields.io/badge/Neon_Postgres-RLS_+_Audit_Log-00E599?style=for-the-badge)
 ![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?style=for-the-badge&logo=typescript&logoColor=white)
-![Tests](https://img.shields.io/badge/Tests-179%2F179_Passed-2ECC71?style=for-the-badge)
+![Tests](https://img.shields.io/badge/Tests-192%2F192_Passed-2ECC71?style=for-the-badge)
 
 ## What I built
 

@@ -14,7 +14,7 @@ customers finding the server themselves.
 - **Server:** remote MCP server on Cloudflare Workers, OAuth sign-in
   (Better Auth), one company per connection, row-level security in
   Neon. MCP endpoint: `https://learn-mcp-step-20.mehreen6766.workers.dev/mcp`
-  (TODO: confirm the live URL after deploy — see NOTES.md).
+  (deployed 16 Dec 2026 — see NOTES.md).
 - **Plans:** Free 1,000 tool calls/month · Pro $19/month, 10,000 ·
   Team $49/month, 100,000. Usage is counted per company on the
   server and checked on every tool call; payment is Stripe Checkout
@@ -153,7 +153,7 @@ For each directory (Claude and ChatGPT), full-frame, nothing private:
 
 ## Still missing before an actual submission
 
-1. Live deploy of step 20 + confirmed `/mcp` URL (NOTES.md TODOs).
+1. ~~Live deploy of step 20 + confirmed `/mcp` URL~~ — done 16 Dec 2026 (NOTES.md).
 2. Stripe test-mode account, products/prices, webhook endpoint, and
    one end-to-end test purchase (then live mode before real charges).
 3. Privacy/terms published at stable URLs + support email.

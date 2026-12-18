@@ -1,4 +1,4 @@
-**Live MCP URL:** _TODO after deploying to my own Cloudflare account: `https://learn-mcp-step-08.mehreen676.workers.dev/mcp`_
+**Live MCP URL:** https://learn-mcp-step-08.mehreen676.workers.dev/mcp
 
 # Step 08 — Search by Meaning with pgvector: Answers That Cite or Abstain
 
@@ -225,18 +225,17 @@ like step 05's `QueryExecutor`:
   including re-running the question set against the real model
   before trusting the 0.25 threshold there.
 
-## Account-side setup (placeholders in the committed files)
+## Account-side setup (done — real ids in the committed files)
 
-- Neon branch for this step: `step-08` (placeholder — create it from
-  the step-07 branch and apply `db/migrations/` with
-  `npm run db:migrate:all-tenants`).
-- Hyperdrive configs (shared + dedicated, query caching off):
-  placeholder ids in `wrangler.jsonc` — create this step's own and
-  paste the ids in.
-- D1 database `learn-mcp-step-08-auth`: placeholder id in
-  `wrangler.jsonc` — create it and apply the auth migrations.
-- KV namespace for the settings cache (`SETTINGS_KV`): placeholder
-  id in `wrangler.jsonc` — create this step's own namespace.
+- Neon branch for this step: `step-08`, created from the step-07
+  branch, with `db/migrations/` applied via
+  `npm run db:migrate:all-tenants`.
+- Hyperdrive configs (shared + dedicated, query caching off): this
+  step's own, with their real ids in `wrangler.jsonc`.
+- D1 database `learn-mcp-step-08-auth`: created, real id in
+  `wrangler.jsonc`, auth migrations applied.
+- KV namespace for the settings cache (`SETTINGS_KV`): this step's
+  own namespace, real id in `wrangler.jsonc`.
 - `BETTER_AUTH_URL` in `wrangler.jsonc` already names this step's
   workers.dev URL; `BETTER_AUTH_SECRET` is set with
   `wrangler secret put`, never committed (`.dev.vars.example` only).

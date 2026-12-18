@@ -512,6 +512,7 @@ const SUMMARY_SQL: Record<SummaryGrouping, string> = {
 		FROM orders o
 		JOIN order_items oi ON oi.org_id = o.org_id AND oi.order_id = o.order_id
 		WHERE o.org_id = $1
+		AND ($2::int IS NULL OR o.order_date >= (date_trunc('month', CURRENT_DATE) - (($2 - 1) || ' months')::interval)::date)
 		GROUP BY key, label ORDER BY key`,
 	product: `SELECT p.product_id AS key, p.name AS label,
 			COUNT(DISTINCT oi.order_id)::int AS orders,
@@ -519,7 +520,9 @@ const SUMMARY_SQL: Record<SummaryGrouping, string> = {
 			COALESCE(SUM(oi.quantity * oi.unit_price), 0)::float8 AS revenue
 		FROM order_items oi
 		JOIN products p ON p.org_id = oi.org_id AND p.product_id = oi.product_id
+		JOIN orders o ON o.org_id = oi.org_id AND o.order_id = oi.order_id
 		WHERE oi.org_id = $1
+		AND ($2::int IS NULL OR o.order_date >= (date_trunc('month', CURRENT_DATE) - (($2 - 1) || ' months')::interval)::date)
 		GROUP BY p.product_id, p.name ORDER BY revenue DESC, p.name`,
 	customer: `SELECT c.customer_id AS key, c.name AS label,
 			COUNT(DISTINCT o.order_id)::int AS orders,
@@ -529,10 +532,21 @@ const SUMMARY_SQL: Record<SummaryGrouping, string> = {
 		JOIN customers c ON c.org_id = o.org_id AND c.customer_id = o.customer_id
 		JOIN order_items oi ON oi.org_id = o.org_id AND oi.order_id = o.order_id
 		WHERE o.org_id = $1
+		AND ($2::int IS NULL OR o.order_date >= (date_trunc('month', CURRENT_DATE) - (($2 - 1) || ' months')::interval)::date)
 		GROUP BY c.customer_id, c.name ORDER BY revenue DESC, c.name`,
 };
 
-BUSINESS_SQL.push(...Object.values(SUMMARY_SQL));
+// Totals orders must count each order ONCE. Summing the per-group
+// orders double-counts an order with lines in several groups
+// (product grouping: one order, two products, counted twice), so
+// the distinct count comes from its own query with the same filter.
+const SUMMARY_TOTALS_SQL = `SELECT COUNT(DISTINCT o.order_id)::int AS orders
+	FROM orders o
+	JOIN order_items oi ON oi.org_id = o.org_id AND oi.order_id = o.order_id
+		WHERE o.org_id = $1
+		AND ($2::int IS NULL OR o.order_date >= (date_trunc('month', CURRENT_DATE) - (($2 - 1) || ' months')::interval)::date)`;
+
+BUSINESS_SQL.push(...Object.values(SUMMARY_SQL), SUMMARY_TOTALS_SQL);
 
 export interface SalesSummary {
 	groupBy: SummaryGrouping;
@@ -544,14 +558,23 @@ export async function getSalesSummary(
 	exec: QueryExecutor,
 	orgId: string,
 	groupBy: SummaryGrouping,
+	options: { months?: number } = {},
 ): Promise<SalesSummary> {
+	// months = trailing calendar months including the current one
+	// (3 = "last quarter"); omitted = all time. Anything else is a
+	// caller bug, refused rather than silently treated as all-time.
+	const months = options.months ?? null;
+	if (months !== null && (!Number.isInteger(months) || months < 1 || months > 120)) {
+		throw new ToolDataError("Summary period must be a whole number of months between 1 and 120, or omitted for all time.");
+	}
 	return forTenant(exec, orgId, async (tx) => {
-		const rows = await tx.query<SalesSummary["rows"][number]>(SUMMARY_SQL[groupBy], [orgId]);
+		const rows = await tx.query<SalesSummary["rows"][number]>(SUMMARY_SQL[groupBy], [orgId, months]);
+		const totalsRows = await tx.query<{ orders: number }>(SUMMARY_TOTALS_SQL, [orgId, months]);
 		return {
 			groupBy,
 			rows,
 			totals: {
-				orders: rows.reduce((sum, row) => sum + row.orders, 0),
+				orders: totalsRows[0]?.orders ?? 0,
 				quantity: rows.reduce((sum, row) => sum + row.quantity, 0),
 				revenue: rows.reduce((sum, row) => sum + row.revenue, 0),
 			},

@@ -35,6 +35,15 @@ export default defineConfig({
 					cloudflareTest({
 						remoteBindings: false,
 						wrangler: { configPath: "./wrangler.jsonc" },
+						// Test-only auth secret, injected here and nowhere
+						// else: production has no committed fallback and
+						// refuses to run auth when BETTER_AUTH_SECRET is
+						// unset (see requireAuthSecret in src/auth.ts).
+						miniflare: {
+							bindings: {
+								BETTER_AUTH_SECRET: "test-only-secret-for-the-offline-suite-0123456789",
+							},
+						},
 					}),
 				],
 				test: {

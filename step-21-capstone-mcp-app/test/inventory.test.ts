@@ -6,7 +6,10 @@ import { vector } from "@electric-sql/pglite-pgvector";
 import { beforeAll, describe, expect, it } from "vitest";
 import { ToolDataError, forTenant, type QueryExecutor } from "../src/db/queries";
 import {
+	adjustStock,
+	createProduct,
 	createPurchaseOrder,
+	createSupplier,
 	getStockLevels,
 	listProducts,
 	listPurchaseOrders,
@@ -81,7 +84,7 @@ describe("seeded inventory for two sample companies", () => {
 		const report = await lowStockReport(exec, ORG_A, { limit: 100 });
 		expect(report.kpis.totalProducts).toBe(levels.length);
 		expect(report.kpis.lowStockCount).toBe(levels.filter((p) => p.lowStock).length);
-		expect(report.lowStock.every((p) => p.lowStock && p.suggestedQuantity >= 1)).toBe(true);
+		expect(report.lowStock.every((p) => p.lowStock && p.suggestedQuantity >= 0)).toBe(true);
 		const lowOnly = await getStockLevels(exec, ORG_A, { lowStockOnly: true, limit: 100 });
 		expect(lowOnly.every((p) => p.lowStock)).toBe(true);
 	});
@@ -241,6 +244,95 @@ describe("injection through supplier and order notes", () => {
 		// Company B still cannot see any of it.
 		const bSuppliers = await listSuppliers(exec, ORG_B, { limit: 100 });
 		expect(bSuppliers.some((s) => s.supplierId === "sup-a-evil")).toBe(false);
+	});
+});
+
+describe("stock adjustment + catalog maintenance (audit fix K)", () => {
+	it("adjusts stock down and up with a ledger movement and reason", async () => {
+		const supplier = await createSupplier(exec, ORG_A, {
+			name: "Adjustment Test Supplier",
+			leadTimeDays: 4,
+		});
+		expect(supplier.openPurchaseOrders).toBe(0);
+		await expect(createSupplier(exec, ORG_A, { name: "Adjustment Test Supplier" })).rejects.toThrow(
+			/already exists/,
+		);
+		const product = await createProduct(exec, ORG_A, {
+			name: "Adjustment Test Rice",
+			categoryName: "Adjustment Test Category",
+			unitPrice: 100,
+			costPrice: 70,
+			sku: "SKU-ADJ-TEST",
+			reorderPoint: 5,
+			openingQuantity: 20,
+		});
+		expect(product.quantityOnHand).toBe(20);
+		await expect(
+			createProduct(exec, ORG_A, { name: "Adjustment Test Rice", categoryName: "X", unitPrice: 1 }),
+		).rejects.toThrow(/already exists/);
+
+		const down = await adjustStock(exec, ORG_A, {
+			productId: product.productId,
+			quantityDelta: -17,
+			reason: "Damaged bags written off",
+		});
+		expect(down.previousQuantity).toBe(20);
+		expect(down.product.quantityOnHand).toBe(3);
+		expect(down.product.lowStock).toBe(true);
+		expect(down.eventIds.map((e) => e.name)).toEqual(["stock.low"]);
+
+		const movements = await forTenant(exec, ORG_A, (tx) =>
+			tx.query<{ movement_type: string; quantity_delta: number; notes: string | null }>(
+				"SELECT movement_type, quantity_delta, notes FROM stock_movements WHERE org_id = $1 AND product_id = $2 ORDER BY created_at, movement_id",
+				[ORG_A, product.productId],
+			),
+		);
+		expect(movements).toContainEqual({
+			movement_type: "adjustment",
+			quantity_delta: -17,
+			notes: "Damaged bags written off",
+		});
+
+		// Never negative, never zero-delta, reason required.
+		await expect(
+			adjustStock(exec, ORG_A, { productId: product.productId, quantityDelta: -4, reason: "too much" }),
+		).rejects.toThrow(/cannot go negative/);
+		await expect(
+			adjustStock(exec, ORG_A, { productId: product.productId, quantityDelta: 0, reason: "noop" }),
+		).rejects.toThrow(/non-zero/);
+		await expect(
+			adjustStock(exec, ORG_A, { productId: product.productId, quantityDelta: 1, reason: " " }),
+		).rejects.toThrow(/reason/);
+		const after = (await listProducts(exec, ORG_A, { search: "Adjustment Test Rice" }))[0]!;
+		expect(after.quantityOnHand).toBe(3);
+	});
+
+	it("company B cannot adjust company A's product; ILIKE wildcards are literal", async () => {
+		const aProduct = (await listProducts(exec, ORG_A, { search: "Adjustment Test Rice" }))[0]!;
+		await expect(
+			adjustStock(exec, ORG_B, { productId: aProduct.productId, quantityDelta: -1, reason: "cross tenant" }),
+		).rejects.toThrow("Product not found in your company");
+		const wildcard = await listProducts(exec, ORG_A, { search: "%" });
+		expect(wildcard).toEqual([]);
+	});
+
+	it("suggested reorder subtracts quantities already on order", async () => {
+		const product = await createProduct(exec, ORG_A, {
+			name: "On Order Test Tea",
+			categoryName: "Adjustment Test Category",
+			unitPrice: 50,
+			costPrice: 30,
+			reorderPoint: 10,
+			openingQuantity: 2,
+		});
+		const before = await lowStockReport(exec, ORG_A, { limit: 100 });
+		expect(before.lowStock.find((p) => p.productId === product.productId)?.suggestedQuantity).toBe(18);
+		await createPurchaseOrder(exec, ORG_A, {
+			supplierId: "sup-a-karachi-wholesale",
+			items: [{ productId: product.productId, quantity: 18 }],
+		});
+		const after = await lowStockReport(exec, ORG_A, { limit: 100 });
+		expect(after.lowStock.find((p) => p.productId === product.productId)?.suggestedQuantity).toBe(0);
 	});
 });
 

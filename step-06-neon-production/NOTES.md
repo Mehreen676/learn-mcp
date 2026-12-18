@@ -1,4 +1,4 @@
-**Live MCP URL:** _TODO after deploying to my own Cloudflare account: `https://learn-mcp-step-06.mehreen676.workers.dev/mcp`_
+**Live MCP URL:** https://learn-mcp-step-06.mehreen676.workers.dev/mcp
 
 # Step 06 — Production Data Tools on Neon: Hyperdrive, Writes and Row-Level Security
 
@@ -25,7 +25,7 @@ resolved from the **verified token** on every request. Step 05's three
 read-only tools keep working, and this step adds:
 
 - **Hyperdrive in front of Neon.** The `HYPERDRIVE` binding in
-  `wrangler.jsonc` (placeholder config id — see setup below) pools
+  `wrangler.jsonc` (its real config id is committed there) pools
   Postgres connections for the Worker, so many short concurrent tool
   calls share a few connections instead of exhausting Neon's.
   **Query caching is OFF** for this database: a cache that cannot see
@@ -207,8 +207,9 @@ WHERE clauses.
   start the Workers project offline (no real database or credentials;
   overridable from the environment).
 - `wrangler.jsonc` — this step's own Worker `learn-mcp-step-06`,
-  `compatibility_date: "2026-12-03"`, the `AUTH_DB` D1 binding
-  (placeholder id), the `HYPERDRIVE` binding (placeholder id), the
+  `compatibility_date: "2026-12-03"`, the `AUTH_DB` D1 binding and
+  the `HYPERDRIVE` binding (their real ids are committed in
+  `wrangler.jsonc`), the
   `BETTER_AUTH_URL` var, and **no connection string anywhere**.
 - `package.json` / `package-lock.json` — the pinned step 05 stack,
   unchanged (`better-auth` family **1.7.29**, `agents` 0.34.1,
@@ -220,8 +221,9 @@ WHERE clauses.
 
 ## Setup values this step uses
 
-These are configuration values, each with a placeholder in the
-committed files:
+The resource ids below are already committed in `wrangler.jsonc`
+(they are identifiers, not secrets); secret values are set
+account-side and never committed:
 
 - **Neon branches** — this step uses its own branch **`step-06`**,
   created from the `step-05` branch; a **dev branch** is created from
@@ -229,14 +231,13 @@ committed files:
   including 0003) to a branch with
   `DATABASE_URL=<that branch's OWNER connection string> npm run db:migrate:neon`
   — migrations always run as the owner, never as `stockroom_app`.
-- **Hyperdrive config id** — `wrangler.jsonc` carries
-  `TODO_REPLACE_WITH_YOUR_HYPERDRIVE_CONFIG_ID` for the `HYPERDRIVE`
-  binding. Create the config against the `step-06` branch's
+- **Hyperdrive config id** — the real id for the `HYPERDRIVE`
+  binding is committed in `wrangler.jsonc`. The config was created
+  against the `step-06` branch's
   connection string **as the `stockroom_app` role** (set that role's
   password account-side first with `ALTER ROLE stockroom_app
   PASSWORD '…'` — the password is a secret and appears nowhere in
-  this repo), with **query caching off**, and paste the id it prints
-  in place of the placeholder.
+  this repo), with **query caching off**.
 - **`DATABASE_URL`** — temporary for this step: point the secret at
   the `step-06` branch until the Hyperdrive config exists
   (`npx wrangler secret put DATABASE_URL`, and in `.dev.vars`
@@ -247,12 +248,14 @@ committed files:
   include the password: set
   `CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE` in the
   environment or a git-ignored file — never in `wrangler.jsonc`.
-- **D1 database id** — `wrangler.jsonc` carries
-  `TODO_REPLACE_WITH_YOUR_D1_DATABASE_ID` for `AUTH_DB` (database
-  name `learn-mcp-step-06-auth`); create it with
-  `npx wrangler d1 create learn-mcp-step-06-auth` and paste the id.
+- **D1 database id** — the real id for `AUTH_DB` (database name
+  `learn-mcp-step-06-auth`) is committed in `wrangler.jsonc`.
 - **`BETTER_AUTH_SECRET` / `BETTER_AUTH_URL`** — as in step 05: a
-  long random secret via `wrangler secret put BETTER_AUTH_SECRET`;
+  long random secret via `wrangler secret put BETTER_AUTH_SECRET`.
+  There is no fallback secret in the code: if it is absent the
+  Worker refuses to start auth and says so (fail-closed). The offline
+  tests inject a clearly labelled test-only value through the
+  Miniflare bindings in `vitest.config.ts`.
   the URL var is
   `https://learn-mcp-step-06.mehreen676.workers.dev`.
 
@@ -331,8 +334,8 @@ npm run deploy             # wrangler deploy — once the setup values above are
     and the smoke artifacts (`.dev.vars`, `.wrangler`) were removed.
 - **Not verified locally, by nature:** a real Neon branch and a real
   Hyperdrive config (creating the branch, the role password and the
-  config is account-side setup, listed above — the binding carries a
-  placeholder id), and the real Claude/ChatGPT OAuth sign-in against
+  config is account-side setup, listed above — the binding's real id
+  is committed in `wrangler.jsonc`), and the real Claude/ChatGPT OAuth sign-in against
   the deployed server. Everything those depend on — discovery, JWKS,
   token verification, role checks, and the exact SQL and RLS
   policies the tools run — is covered by the tests and the smoke

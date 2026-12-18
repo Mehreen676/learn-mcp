@@ -1,0 +1,41 @@
+# Step 20 CI: architecture check + typecheck + tests on every
+# push/PR touching step 20. Lives at REPO ROOT because GitHub only
+# runs workflows from .github/workflows/ — the copy inside the step
+# folder never ran and has been removed to avoid drift.
+# Test-only by design: no deploy job (deploys are manual until
+# staging resources + repo secrets exist) and no evals job (needs a
+# paid ANTHROPIC_API_KEY + EVAL_MCP_TOKEN; `npm run evals` exits
+# non-zero without them, so it can be gated in once secrets exist).
+name: step-20 tests and architecture
+on:
+  push:
+    paths:
+      - "step-20-billing-and-distribution/**"
+      - ".github/workflows/step-20-ci.yml"
+  pull_request:
+    paths:
+      - "step-20-billing-and-distribution/**"
+      - ".github/workflows/step-20-ci.yml"
+permissions:
+  contents: read
+concurrency:
+  group: step-20-ci-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: step-20-billing-and-distribution
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: step-20-billing-and-distribution/package-lock.json
+      - run: npm ci
+      - run: bash scripts/check-architecture.sh
+      - run: npm run typecheck
+      - run: npm test

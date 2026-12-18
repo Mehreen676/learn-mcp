@@ -133,6 +133,37 @@ export class UserState extends DurableObject<Env> {
 		});
 	}
 
+	/**
+	 * Atomically take the draft: read + delete inside
+	 * blockConcurrencyWhile, so two concurrent submit_draft calls
+	 * cannot both claim the same draft and duplicate the order.
+	 */
+	async takeDraft(): Promise<DraftOrder | null> {
+		return this.ctx.blockConcurrencyWhile(async () => {
+			const draft = await this.getDraft();
+			if (draft) {
+				await this.ctx.storage.delete(UserState.DRAFT_KEY);
+				await this.ctx.storage.delete(UserState.TOUCHED_KEY);
+				await this.ctx.storage.deleteAlarm();
+			}
+			return draft;
+		});
+	}
+
+	/**
+	 * Restore a claimed draft after a failed submit, only when no
+	 * newer draft exists. Returns whether it was restored.
+	 */
+	async restoreDraft(draft: DraftOrder): Promise<boolean> {
+		return this.ctx.blockConcurrencyWhile(async () => {
+			if ((await this.getDraft()) !== null) {
+				return false;
+			}
+			await this.putDraft(draft);
+			return true;
+		});
+	}
+
 	/** Remove the draft entirely (and its clean-up alarm with it). */
 	async clearDraft(): Promise<void> {
 		const hadDraft = (await this.getDraft()) !== null;
@@ -211,6 +242,10 @@ export class UserState extends DurableObject<Env> {
 				return false;
 			}
 			if (nowMs - touchedAt < DRAFT_TTL_MS) {
+				// The alarm fired early (or this is a manual check):
+				// reschedule for when the draft really goes stale, so
+				// it is still cleared even if nobody touches it again.
+				await this.ctx.storage.setAlarm(touchedAt + DRAFT_TTL_MS);
 				return false;
 			}
 			await this.clearDraft();
@@ -258,6 +293,14 @@ export class DurableObjectDraftStore implements DraftStore {
 
 	clearDraft(): Promise<void> {
 		return this.stub.clearDraft();
+	}
+
+	takeDraft(): Promise<DraftOrder | null> {
+		return this.stub.takeDraft();
+	}
+
+	restoreDraft(draft: DraftOrder): Promise<boolean> {
+		return this.stub.restoreDraft(draft);
 	}
 
 	checkRateLimit(nowMs?: number): Promise<RateLimitResult> {

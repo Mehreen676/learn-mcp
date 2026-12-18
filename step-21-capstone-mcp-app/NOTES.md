@@ -20,7 +20,7 @@ pragmatically on my step-20 skeleton (copied per AGENTS.md
 dist/.dev.vars skipped, Worker renamed `learn-mcp-step-21`, queues
 and Workflow renamed `learn-mcp-step-21-*`, at deploy the Cloudflare Free D1 limit was full, so Step 19's D1/KV were reused (see Honest TODOs)). Auth, tenancy, security,
 billing, events, skills, widgets and the full test suite carry
-over working; the inventory domain is added on top. 39 tools total.
+over working; the inventory domain is added on top. 42 tools total (incl. admin-only adjust_stock / create_supplier / create_product; migration 0014 grants must be applied before deploying those).
 
 - **Data (migration `0013_inventory.sql`, additive):** the existing
   `products` catalog gains `sku`, `unit`, `reorder_point`,

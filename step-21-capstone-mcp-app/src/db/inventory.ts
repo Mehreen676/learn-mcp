@@ -127,13 +127,16 @@ export async function listProducts(
 	orgId: string,
 	options: { search?: string; limit?: number } = {},
 ): Promise<ProductRow[]> {
+	// Escape ILIKE wildcards so a search for "%" or "_" is literal
+	// text, not a match-everything pattern.
+	const search = options.search?.replace(/[\\%_]/g, (ch) => `\\${ch}`) ?? null;
 	return forTenant(exec, orgId, async (tx) => {
 		const rows = await tx.query<RawProduct>(
 			`${PRODUCT_SELECT}
-			 AND ($2::text IS NULL OR p.name ILIKE '%' || $2 || '%'
-				OR p.sku ILIKE '%' || $2 || '%')
+			 AND ($2::text IS NULL OR p.name ILIKE '%' || $2 || '%' ESCAPE '\\'
+				OR p.sku ILIKE '%' || $2 || '%' ESCAPE '\\')
 			 ORDER BY p.name LIMIT $3`,
-			[orgId, options.search ?? null, clampLimit(options.limit)],
+			[orgId, search, clampLimit(options.limit)],
 		);
 		return rows.map(toProduct);
 	});
@@ -273,11 +276,19 @@ async function emitStockLow(
 	tx: QueryExecutor,
 	orgId: string,
 	products: Array<{ productId: string; name: string; quantityOnHand: number; reorderPoint: number }>,
+	dedupeKey?: string,
 ): Promise<Array<{ eventId: string; name: "stock.low" }>> {
 	const written: Array<{ eventId: string; name: "stock.low" }> = [];
 	for (const product of products) {
 		if (product.quantityOnHand > product.reorderPoint) continue;
-		const eventId = `evt-stock-low-${product.productId}-${product.quantityOnHand}-${product.reorderPoint}`;
+		// Deterministic per product + level, so repeated purchase
+		// orders at the same low level announce once. A stock-changing
+		// caller passes its movement/PO id as dedupeKey, so a product
+		// that restocks and later drops back to the same level through
+		// a NEW movement re-fires instead of being deduped forever.
+		const eventId =
+			`evt-stock-low-${product.productId}-${product.quantityOnHand}-${product.reorderPoint}` +
+			(dedupeKey ? `-${dedupeKey}` : "");
 		const inserted = await tx.query<{ event_id: string }>(
 			`INSERT INTO event_outbox (org_id, event_id, name, payload)
 			 VALUES ($1, $2, 'stock.low', $3::jsonb)
@@ -288,7 +299,6 @@ async function emitStockLow(
 				eventId,
 				JSON.stringify({
 					productId: product.productId,
-					productName: product.name,
 					quantityOnHand: product.quantityOnHand,
 					reorderPoint: product.reorderPoint,
 					suggestedAction:
@@ -440,6 +450,13 @@ export async function receiveDelivery(
 	input: ReceiveDeliveryInput,
 ): Promise<{ purchaseOrder: PurchaseOrderRow; eventIds: Array<{ eventId: string; name: "stock.low" }> }> {
 	return forTenant(exec, orgId, async (tx) => {
+		// Lock the PO row first: concurrent/retried receives against
+		// the same order serialize here instead of both reading the
+		// same outstanding quantities and double-counting stock.
+		await tx.query(
+			"SELECT po_id FROM purchase_orders WHERE org_id = $1 AND po_id = $2 FOR UPDATE",
+			[orgId, input.poId],
+		);
 		const order = await readPurchaseOrder(tx, orgId, input.poId);
 		if (!order) {
 			throw new ToolDataError("Purchase order not found in your company. Check the purchase order id and try again.");
@@ -522,7 +539,7 @@ export async function receiveDelivery(
 		);
 		const finalOrder = await readPurchaseOrder(tx, orgId, input.poId);
 		const levels = await getStockLevelsInTx(tx, orgId, [...wanted.keys()]);
-		const eventIds = await emitStockLow(tx, orgId, levels);
+		const eventIds = await emitStockLow(tx, orgId, levels, input.poId);
 		return { purchaseOrder: finalOrder!, eventIds };
 	});
 }
@@ -586,12 +603,24 @@ export async function lowStockReport(
 			 ORDER BY COALESCE(s.quantity_on_hand, 0) ASC, p.name LIMIT $2`,
 			[orgId, clampLimit(options.limit)],
 		);
+		// Subtract what is already on order: suggesting a full top-up
+		// on top of an open PO double-orders the same shortage.
+		const onOrderRows = await tx.query<{ product_id: string; on_order: number }>(
+			`SELECT poi.product_id,
+				COALESCE(SUM(poi.quantity_ordered - poi.quantity_received), 0)::int AS on_order
+			 FROM purchase_order_items poi
+			 JOIN purchase_orders po ON po.org_id = poi.org_id AND po.po_id = poi.po_id
+			 WHERE poi.org_id = $1
+			 AND po.status IN ('draft', 'ordered', 'partially_received')
+			 GROUP BY poi.product_id`,
+			[orgId],
+		);
+		const onOrder = new Map(onOrderRows.map((r) => [r.product_id, r.on_order]));
 		const lowStock = rows.map((row) => {
 			const product = toProduct(row);
 			const suggestedQuantity = Math.max(
-				product.reorderPoint * 2 - product.quantityOnHand,
-				product.reorderPoint,
-				1,
+				product.reorderPoint * 2 - product.quantityOnHand - (onOrder.get(product.productId) ?? 0),
+				0,
 			);
 			const unitCost =
 				product.costPrice ?? Math.round(product.unitPrice * 0.7 * 100) / 100;
@@ -612,5 +641,227 @@ export async function lowStockReport(
 			},
 			lowStock,
 		};
+	});
+}
+
+// --- Manual stock adjustment + catalog maintenance (audit fix K) ----------
+// adjustStock needs NO migration: stock_movements already allows
+// 'adjustment' and grants already cover stock_levels/stock_movements.
+// createSupplier/createProduct need migration 0014 (INSERT grants).
+
+export interface AdjustStockInput {
+	productId: string;
+	/** Signed correction: negative for shrinkage/sale/count-down. */
+	quantityDelta: number;
+	/** Why — recorded on the movement ledger, required. */
+	reason: string;
+}
+
+export interface AdjustStockResult {
+	product: ProductRow;
+	previousQuantity: number;
+	movementId: string;
+	eventIds: Array<{ eventId: string; name: "stock.low" }>;
+}
+
+/**
+ * adjust_stock: a manual correction with a reason (shrinkage,
+ * damage, stock-count fix, a sale taken off the shelf). Stock level
+ * and the append-only movement ledger move in one transaction; the
+ * result can never go negative; a drop to/below the reorder point
+ * emits stock.low. Tenant-scoped, identical not-found for foreign ids.
+ */
+export async function adjustStock(
+	exec: QueryExecutor,
+	orgId: string,
+	input: AdjustStockInput,
+): Promise<AdjustStockResult> {
+	if (!Number.isInteger(input.quantityDelta) || input.quantityDelta === 0 || Math.abs(input.quantityDelta) > 10000) {
+		throw new ToolDataError("Quantity change must be a non-zero whole number between -10000 and 10000.");
+	}
+	const reason = input.reason.trim();
+	if (reason.length < 3 || reason.length > 500) {
+		throw new ToolDataError("Give a short reason for the adjustment (3-500 characters); it is recorded on the stock ledger.");
+	}
+	const movementId = `mov-${crypto.randomUUID()}`;
+	return forTenant(exec, orgId, async (tx) => {
+		const rows = await tx.query<RawProduct>(
+			`${PRODUCT_SELECT} AND p.product_id = $2`,
+			[orgId, input.productId],
+		);
+		if (rows.length === 0) {
+			throw new ToolDataError("Product not found in your company. Check the product id and try again.");
+		}
+		// Ensure + lock the stock row so concurrent adjustments
+		// serialize and the negative check reads the latest level.
+		await tx.query(
+			`INSERT INTO stock_levels (org_id, product_id, quantity_on_hand)
+			 VALUES ($1, $2, 0) ON CONFLICT (org_id, product_id) DO NOTHING`,
+			[orgId, input.productId],
+		);
+		const locked = await tx.query<{ quantity_on_hand: number }>(
+			"SELECT quantity_on_hand FROM stock_levels WHERE org_id = $1 AND product_id = $2 FOR UPDATE",
+			[orgId, input.productId],
+		);
+		const previousQuantity = locked[0]!.quantity_on_hand;
+		const nextQuantity = previousQuantity + input.quantityDelta;
+		if (nextQuantity < 0) {
+			throw new ToolDataError(
+				`Cannot adjust by ${input.quantityDelta}: only ${previousQuantity} on hand, and stock cannot go negative. Check the count and try again.`,
+			);
+		}
+		await tx.query(
+			"UPDATE stock_levels SET quantity_on_hand = $3, updated_at = now() WHERE org_id = $1 AND product_id = $2",
+			[orgId, input.productId, nextQuantity],
+		);
+		await tx.query(
+			`INSERT INTO stock_movements
+				(org_id, movement_id, product_id, movement_type, quantity_delta, reference, notes)
+			 VALUES ($1, $2, $3, 'adjustment', $4, 'manual-adjustment', $5)`,
+			[orgId, movementId, input.productId, input.quantityDelta, reason],
+		);
+		const product = { ...toProduct(rows[0]!), quantityOnHand: nextQuantity, lowStock: nextQuantity <= rows[0]!.reorder_point };
+		const eventIds = await emitStockLow(tx, orgId, [product], movementId);
+		return { product, previousQuantity, movementId, eventIds };
+	});
+}
+
+export interface CreateSupplierInput {
+	name: string;
+	email?: string;
+	phone?: string;
+	leadTimeDays?: number;
+	notes?: string;
+}
+
+/** create_supplier: add a supplier to the caller's company. */
+export async function createSupplier(
+	exec: QueryExecutor,
+	orgId: string,
+	input: CreateSupplierInput,
+): Promise<SupplierRow> {
+	const name = input.name.trim();
+	if (!name || name.length > 200) throw new ToolDataError("Supplier name must be 1-200 characters.");
+	const leadTimeDays = input.leadTimeDays ?? 7;
+	if (!Number.isInteger(leadTimeDays) || leadTimeDays < 0 || leadTimeDays > 365) {
+		throw new ToolDataError("Lead time must be a whole number of days between 0 and 365.");
+	}
+	const supplierId = `sup-${crypto.randomUUID()}`;
+	return forTenant(exec, orgId, async (tx) => {
+		const existing = await tx.query<{ supplier_id: string }>(
+			"SELECT supplier_id FROM suppliers WHERE org_id = $1 AND name = $2",
+			[orgId, name],
+		);
+		if (existing.length > 0) {
+			throw new ToolDataError(`A supplier named "${name}" already exists in your company. Use list_suppliers to find it.`);
+		}
+		await tx.query(
+			`INSERT INTO suppliers (org_id, supplier_id, name, email, phone, lead_time_days, notes)
+			 VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+			[orgId, supplierId, name, input.email ?? null, input.phone ?? null, leadTimeDays, input.notes ?? null],
+		);
+		return {
+			supplierId,
+			name,
+			email: input.email ?? null,
+			phone: input.phone ?? null,
+			leadTimeDays,
+			notes: input.notes ?? null,
+			openPurchaseOrders: 0,
+		};
+	});
+}
+
+export interface CreateProductInput {
+	name: string;
+	categoryName: string;
+	unitPrice: number;
+	sku?: string;
+	unit?: string;
+	costPrice?: number;
+	reorderPoint?: number;
+	openingQuantity?: number;
+}
+
+/**
+ * create_product: add a product (creating its category if new) with
+ * an optional opening stock count, recorded as an 'opening' movement.
+ */
+export async function createProduct(
+	exec: QueryExecutor,
+	orgId: string,
+	input: CreateProductInput,
+): Promise<ProductRow> {
+	const name = input.name.trim();
+	const categoryName = input.categoryName.trim();
+	if (!name || name.length > 200) throw new ToolDataError("Product name must be 1-200 characters.");
+	if (!categoryName || categoryName.length > 200) throw new ToolDataError("Category name must be 1-200 characters.");
+	if (!Number.isFinite(input.unitPrice) || input.unitPrice < 0) throw new ToolDataError("Unit price must be zero or more.");
+	if (input.costPrice !== undefined && (!Number.isFinite(input.costPrice) || input.costPrice < 0)) {
+		throw new ToolDataError("Cost price must be zero or more.");
+	}
+	const reorderPoint = input.reorderPoint ?? 10;
+	if (!Number.isInteger(reorderPoint) || reorderPoint < 0 || reorderPoint > 100000) {
+		throw new ToolDataError("Reorder point must be a whole number between 0 and 100000.");
+	}
+	const openingQuantity = input.openingQuantity ?? 0;
+	if (!Number.isInteger(openingQuantity) || openingQuantity < 0 || openingQuantity > 100000) {
+		throw new ToolDataError("Opening quantity must be a whole number between 0 and 100000.");
+	}
+	const productId = `prod-${crypto.randomUUID()}`;
+	return forTenant(exec, orgId, async (tx) => {
+		const dupName = await tx.query<{ product_id: string }>(
+			"SELECT product_id FROM products WHERE org_id = $1 AND name = $2",
+			[orgId, name],
+		);
+		if (dupName.length > 0) throw new ToolDataError(`A product named "${name}" already exists in your company.`);
+		if (input.sku) {
+			const dupSku = await tx.query<{ product_id: string }>(
+				"SELECT product_id FROM products WHERE org_id = $1 AND sku = $2",
+				[orgId, input.sku],
+			);
+			if (dupSku.length > 0) throw new ToolDataError(`SKU "${input.sku}" is already used by another product in your company.`);
+		}
+		let category = await tx.query<{ category_id: string }>(
+			"SELECT category_id FROM categories WHERE org_id = $1 AND name = $2",
+			[orgId, categoryName],
+		);
+		if (category.length === 0) {
+			const categoryId = `cat-${crypto.randomUUID()}`;
+			await tx.query(
+				"INSERT INTO categories (org_id, category_id, name) VALUES ($1, $2, $3)",
+				[orgId, categoryId, categoryName],
+			);
+			category = [{ category_id: categoryId }];
+		}
+		await tx.query(
+			`INSERT INTO products (org_id, product_id, category_id, name, unit_price, sku, unit, reorder_point, cost_price)
+			 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+			[
+				orgId,
+				productId,
+				category[0]!.category_id,
+				name,
+				input.unitPrice,
+				input.sku ?? null,
+				input.unit ?? "unit",
+				reorderPoint,
+				input.costPrice ?? null,
+			],
+		);
+		await tx.query(
+			"INSERT INTO stock_levels (org_id, product_id, quantity_on_hand) VALUES ($1, $2, $3)",
+			[orgId, productId, openingQuantity],
+		);
+		if (openingQuantity > 0) {
+			await tx.query(
+				`INSERT INTO stock_movements
+					(org_id, movement_id, product_id, movement_type, quantity_delta, reference)
+				 VALUES ($1, $2, $3, 'opening', $4, 'create-product')`,
+				[orgId, `mov-${crypto.randomUUID()}`, productId, openingQuantity],
+			);
+		}
+		const rows = await tx.query<RawProduct>(`${PRODUCT_SELECT} AND p.product_id = $2`, [orgId, productId]);
+		return toProduct(rows[0]!);
 	});
 }

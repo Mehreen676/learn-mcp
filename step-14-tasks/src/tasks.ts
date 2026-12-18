@@ -139,7 +139,9 @@ export function reportToTask(
 			return {
 				...base,
 				status: "cancelled",
-				statusMessage: "The report task was cancelled; its Workflow run was terminated.",
+				statusMessage:
+					report.refusalReason ??
+					"The report task was cancelled; its Workflow run was terminated.",
 			};
 		case "waiting_approval":
 			return {

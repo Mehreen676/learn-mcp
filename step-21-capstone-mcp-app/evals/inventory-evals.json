@@ -173,5 +173,26 @@
   "expectedTool": "list_products",
   "expectedWidget": "stock-table",
   "readOnly": true
+ },
+ {
+  "id": 26,
+  "prompt": "Write off 3 damaged bags of basmati rice from stock",
+  "expectedTool": "adjust_stock",
+  "expectedWidget": "stock-table",
+  "readOnly": false
+ },
+ {
+  "id": 27,
+  "prompt": "Add a new supplier, Karachi Wholesale Traders, lead time 5 days",
+  "expectedTool": "create_supplier",
+  "expectedWidget": null,
+  "readOnly": false
+ },
+ {
+  "id": 28,
+  "prompt": "Add a new product: cooking oil 1L in Groceries at price 980, opening stock 40",
+  "expectedTool": "create_product",
+  "expectedWidget": "stock-table",
+  "readOnly": false
  }
 ]

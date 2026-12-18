@@ -110,6 +110,21 @@ class InMemoryDraftStore implements DraftStore {
 		this.draft = null;
 	}
 
+	// Atomic claim, same contract as the Durable Object: the read and
+	// the delete happen together with no await between them, so a
+	// second concurrent submit sees an empty draft.
+	async takeDraft(): Promise<DraftOrder | null> {
+		const draft = this.draft;
+		this.draft = null;
+		return draft;
+	}
+
+	async restoreDraft(draft: DraftOrder): Promise<boolean> {
+		if (this.draft) return false;
+		this.draft = draft;
+		return true;
+	}
+
 	async checkRateLimit(nowMs: number = Date.now()): Promise<RateLimitResult> {
 		if (nowMs - this.windowStart >= 60_000) {
 			this.windowStart = nowMs;
@@ -208,5 +223,25 @@ describe("submit_draft end to end", () => {
 		expect(created.orderId).toMatch(/^ord-/);
 		// The first submit cleared the draft, so the second has nothing to submit.
 		await expect(submitDraftOrder(exec, ORG_A, store)).rejects.toThrow("empty");
+	});
+});
+
+describe("concurrent submit_draft", () => {
+	it("two simultaneous submits create exactly one order", async () => {
+		const customerId = await idOf("customers", "customer_id", ORG_A, "Karachi Foods");
+		const riceId = await idOf("products", "product_id", ORG_A, "Basmati Rice 5kg");
+		const store = new InMemoryDraftStore();
+		await store.addToDraft({ customerId, productId: riceId, quantity: 1 });
+		const before = await orderCount(ORG_A);
+		const results = await Promise.allSettled([
+			submitDraftOrder(exec, ORG_A, store),
+			submitDraftOrder(exec, ORG_A, store),
+		]);
+		expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+		const rejected = results.filter((r) => r.status === "rejected");
+		expect(rejected).toHaveLength(1);
+		expect(String((rejected[0] as PromiseRejectedResult).reason)).toMatch(/empty/);
+		expect(await orderCount(ORG_A)).toBe(before + 1);
+		expect(await store.getDraft()).toBeNull();
 	});
 });

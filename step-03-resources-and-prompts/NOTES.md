@@ -1,4 +1,4 @@
-**Live MCP URL:** _TODO after deploying to my own Cloudflare account: `https://learn-mcp-step-03.<my-subdomain>.workers.dev/mcp`_
+**Live MCP URL:** https://learn-mcp-step-03.mehreen676.workers.dev/mcp
 
 # Step 03 — Resources and Prompts: the other two MCP primitives
 
@@ -166,8 +166,8 @@ resources or prompts yet. Everything below was verified that way.
   runtime, calling the real `/mcp` endpoint against local (Miniflare)
   KV: all of step 02's tool tests plus resources and prompt tests.
 - `wrangler.jsonc` — this step's own Worker `learn-mcp-step-03`,
-  `compatibility_date: "2026-12-03"`, and the `NOTES` KV binding (with
-  a placeholder namespace id to replace before deploying — see below).
+  `compatibility_date: "2026-12-03"`, and the `NOTES` KV binding (its real namespace id is committed in
+  `wrangler.jsonc`; a namespace id is an identifier, not a secret).
 - `package.json` / `package-lock.json` — pinned versions, same stack as
   steps 01–02: `agents` 0.34.1 with `@modelcontextprotocol/server`
   **2.4.0** (SDK v2, never the v1 `@modelcontextprotocol/sdk`),
@@ -232,18 +232,11 @@ Verified locally on 2026-12-03 (before deployment):
 
 ## ⚠️ Deploy reminders for this step (per-step, same routine as step 02)
 
-1. **Create this step's own KV namespace** — never reuse step 02's, so
-   both steps' notes stay separate while they are graded:
-
-   ```bash
-   npx wrangler kv namespace create learn-mcp-step-03-notes
-   ```
-
-   Paste the printed `id` into `wrangler.jsonc` in place of
-   `TODO_REPLACE_WITH_YOUR_KV_NAMESPACE_ID`.
-2. `npx wrangler login` (my own Cloudflare account, if needed), then
-   `npm run deploy`. Replace the TODO at the top of this file with the
-   live URL: `https://learn-mcp-step-03.<my-subdomain>.workers.dev/mcp`.
+1. **This step's own KV namespace** — never reuse step 02's, so both
+   steps' notes stay separate while they are graded. It was created
+   with `npx wrangler kv namespace create learn-mcp-step-03-notes`
+   and its real id is committed in `wrangler.jsonc`.
+2. `npm run deploy`. The live URL is at the top of this file.
 3. **Rotate the single Claude connector slot.** My Claude free plan
    allows only **one** custom connector, and step 02's server holds
    the slot. For this step's screenshots: remove the step 02 connector

@@ -289,13 +289,13 @@ describe("step 11 MCP server (OAuth + Neon sales tools + semantic search)", () =
 		expect(serverDoc.registration_endpoint).toContain("/oauth2/register");
 	});
 
-	it("lists the thirty-nine tools for an authenticated user", async () => {
+	it("lists the forty-two tools for an authenticated user", async () => {
 		const response = await rpc("tools/list", undefined, adminToken);
 		const names = (response.result?.tools ?? []).map((tool) => tool.name);
 		expect(names).toEqual(
-			expect.arrayContaining(["describe_schema", "answer_business_question", "compare_designs", "list_orders", "get_sales_summary", "create_order", "list_company_members", "list_my_companies", "get_company_settings", "update_company_settings", "invite_member", "remove_member", "search_sales_policy", "find_products", "add_policy_document", "update_company_playbook", "add_to_draft", "view_draft", "clear_draft", "submit_draft", "bulk_import_orders", "get_import_status", "start_sales_report", "get_report_status", "approve_report", "generate_sales_report", "subscribe_to_events", "unsubscribe_from_events", "list_recent_events", "show_dashboard", "get_my_plan", "upgrade_plan", "list_products", "get_stock_levels", "list_suppliers", "create_purchase_order", "list_purchase_orders", "receive_delivery", "low_stock_report"]),
+			expect.arrayContaining(["describe_schema", "answer_business_question", "compare_designs", "list_orders", "get_sales_summary", "create_order", "list_company_members", "list_my_companies", "get_company_settings", "update_company_settings", "invite_member", "remove_member", "search_sales_policy", "find_products", "add_policy_document", "update_company_playbook", "add_to_draft", "view_draft", "clear_draft", "submit_draft", "bulk_import_orders", "get_import_status", "start_sales_report", "get_report_status", "approve_report", "generate_sales_report", "subscribe_to_events", "unsubscribe_from_events", "list_recent_events", "show_dashboard", "get_my_plan", "upgrade_plan", "list_products", "get_stock_levels", "list_suppliers", "create_purchase_order", "list_purchase_orders", "receive_delivery", "low_stock_report", "adjust_stock", "create_supplier", "create_product"]),
 		);
-		expect(names).toHaveLength(39);
+		expect(names).toHaveLength(42);
 		// The step 02–04 KV notes tools are gone in this step.
 		expect(names).not.toContain("create_note");
 	});

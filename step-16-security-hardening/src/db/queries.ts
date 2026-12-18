@@ -547,14 +547,23 @@ export async function getSalesSummary(
 ): Promise<SalesSummary> {
 	return forTenant(exec, orgId, async (tx) => {
 		const rows = await tx.query<SalesSummary["rows"][number]>(SUMMARY_SQL[groupBy], [orgId]);
+		// Totals come from ONE aggregate over the company's orders,
+		// never from summing the group rows: grouped by product, an
+		// order with items of two products appears in two rows, so
+		// summing row order-counts would double-count it.
+		const totals = await tx.query<SalesSummary["totals"]>(
+			`SELECT COUNT(DISTINCT o.order_id)::int AS orders,
+				COALESCE(SUM(oi.quantity), 0)::int AS quantity,
+				COALESCE(SUM(oi.quantity * oi.unit_price), 0)::float8 AS revenue
+			 FROM orders o
+			 JOIN order_items oi ON oi.org_id = o.org_id AND oi.order_id = o.order_id
+			 WHERE o.org_id = $1`,
+			[orgId],
+		);
 		return {
 			groupBy,
 			rows,
-			totals: {
-				orders: rows.reduce((sum, row) => sum + row.orders, 0),
-				quantity: rows.reduce((sum, row) => sum + row.quantity, 0),
-				revenue: rows.reduce((sum, row) => sum + row.revenue, 0),
-			},
+			totals: totals[0] ?? { orders: 0, quantity: 0, revenue: 0 },
 		};
 	});
 }

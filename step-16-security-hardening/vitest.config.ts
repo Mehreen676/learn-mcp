@@ -34,18 +34,28 @@ export default defineConfig({
 				plugins: [
 					cloudflareTest({
 						remoteBindings: false,
+						// Test-only secrets (not real credentials): the server
+						// now fails closed when BETTER_AUTH_SECRET /
+						// CONFIRMATION_SECRET are missing, so the offline
+						// Workers suite supplies throwaway values here.
+						miniflare: {
+							bindings: {
+								BETTER_AUTH_SECRET: "test-only-better-auth-secret-0123456789",
+								CONFIRMATION_SECRET: "test-only-confirmation-secret-0123456789",
+							},
+						},
 						wrangler: { configPath: "./wrangler.jsonc" },
 					}),
 				],
 				test: {
 					name: "workers",
-					include: ["test/index.test.ts", "test/widgets.test.ts", "test/durable-objects.test.ts", "test/tenancy/tenancy-workers.test.ts"],
+					include: ["test/index.test.ts", "test/durable-objects.test.ts", "test/tenancy/tenancy-workers.test.ts"],
 				},
 			},
 			{
 				test: {
 					name: "node",
-					include: ["test/business.test.ts", "test/tenancy/tenancy.test.ts", "test/search.test.ts", "test/widgets-scoping.test.ts", "test/skills.test.ts", "test/draft-submit.test.ts", "test/imports.test.ts", "test/report.test.ts", "test/tasks.test.ts", "test/events.test.ts", "test/security.test.ts"],
+					include: ["test/business.test.ts", "test/tenancy/tenancy.test.ts", "test/search.test.ts", "test/widgets-scoping.test.ts", "test/skills.test.ts", "test/draft-submit.test.ts", "test/imports.test.ts", "test/report.test.ts", "test/tasks.test.ts", "test/events.test.ts", "test/secrets.test.ts", "test/security.test.ts"],
 					environment: "node",
 				},
 			},

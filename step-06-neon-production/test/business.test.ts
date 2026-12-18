@@ -491,3 +491,28 @@ describe("the query check (the bug the data matrix cannot catch)", () => {
 		}
 	});
 });
+
+describe("get_sales_summary totals (regression: multi-item orders)", () => {
+	it("counts a multi-item order once in totals under product grouping", async () => {
+		const before = await getSalesSummary(exec, ORG_A, "product");
+		const customerId = await idOf("customers", "customer_id", ORG_A, "Karachi Foods");
+		const riceId = await idOf("products", "product_id", ORG_A, "Basmati Rice 5kg");
+		const oilId = await idOf("products", "product_id", ORG_A, "Cooking Oil 3L");
+		await createOrder(exec, ORG_A, {
+			customerId,
+			orderDate: "2026-01-15",
+			items: [
+				{ productId: riceId, quantity: 1 },
+				{ productId: oilId, quantity: 1 },
+			],
+		});
+		const after = await getSalesSummary(exec, ORG_A, "product");
+		// The new order sits in TWO product groups, so the per-group
+		// order counts rise by 2 in total — but totals.orders must
+		// rise by exactly 1. Summing the groups double-counted it.
+		const groupOrders = (s: typeof after) => s.rows.reduce((sum, row) => sum + row.orders, 0);
+		expect(groupOrders(after)).toBe(groupOrders(before) + 2);
+		expect(after.totals.orders).toBe(before.totals.orders + 1);
+		expect(after.totals.quantity).toBe(before.totals.quantity + 2);
+	});
+});

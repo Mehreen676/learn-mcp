@@ -1,4 +1,4 @@
-**Live MCP URL:** _TODO after deploying to my own Cloudflare account: `https://learn-mcp-step-04.mehreen676.workers.dev/mcp`_
+**Live MCP URL:** https://learn-mcp-step-04.mehreen676.workers.dev/mcp
 
 # Step 04 — Adding Authorization with Better Auth and D1
 
@@ -152,8 +152,8 @@ test runtime, and there is one less build tool in the step.
   runtime (see below).
 - `wrangler.jsonc` — this step's own Worker `learn-mcp-step-04`,
   `compatibility_date: "2026-12-03"`, the `zod/v4` alias, the `NOTES`
-  KV binding and the `AUTH_DB` D1 binding (both with placeholder ids —
-  see the setup notes below), and the `BETTER_AUTH_URL` var.
+  KV binding and the `AUTH_DB` D1 binding (their real ids are
+  committed in `wrangler.jsonc` — identifiers, not secrets), and the `BETTER_AUTH_URL` var.
 - `package.json` / `package-lock.json` — pinned versions:
   `better-auth`, `@better-auth/mcp` and `@better-auth/cimd` **1.7.29**,
   `drizzle-orm` 0.45.4, `agents` 0.34.1 with
@@ -166,27 +166,25 @@ test runtime, and there is one less build tool in the step.
 
 ## Setup values this step uses
 
-These are configuration values, each with a placeholder in the
-committed files:
+The resource ids below are already committed in `wrangler.jsonc`
+(they are identifiers, not secrets); secret values are set
+account-side and never committed:
 
-- **KV namespace id** — `wrangler.jsonc` carries
-  `TODO_REPLACE_WITH_YOUR_KV_NAMESPACE_ID` for the `NOTES` binding.
-  Create the namespace with
-  `npx wrangler kv namespace create learn-mcp-step-04-notes` and paste
-  the id it prints in place of the placeholder.
-- **D1 database id** — `wrangler.jsonc` carries
-  `TODO_REPLACE_WITH_YOUR_D1_DATABASE_ID` for the `AUTH_DB` binding
-  (database name `learn-mcp-step-04-auth`). Create the database with
-  `npx wrangler d1 create learn-mcp-step-04-auth` and paste the
-  `database_id` it prints in place of the placeholder; the schema is
-  applied with `npm run db:migrate:remote`.
+- **KV namespace id** — the real id for the `NOTES` binding is
+  committed in `wrangler.jsonc` (created with
+  `npx wrangler kv namespace create learn-mcp-step-04-notes`).
+- **D1 database id** — the real `database_id` for the `AUTH_DB`
+  binding (database name `learn-mcp-step-04-auth`) is committed in
+  `wrangler.jsonc`; the schema is applied with
+  `npm run db:migrate:remote`.
 - **`BETTER_AUTH_SECRET`** — a long random string (generate one with
   `openssl rand -base64 32`), set as a Worker secret with
   `npx wrangler secret put BETTER_AUTH_SECRET`. Locally it lives in
-  `.dev.vars` (copied from `.dev.vars.example`, git-ignored). If it is
-  absent entirely, the code falls back to a clearly labelled
-  local-development-only value so the offline tests and `wrangler dev`
-  run; that fallback is never a real secret.
+  `.dev.vars` (copied from `.dev.vars.example`, git-ignored).
+  There is no fallback secret in the code: if it is absent the
+  Worker refuses to start auth and says so (fail-closed). The offline
+  tests inject a clearly labelled test-only value through the
+  Miniflare bindings in `vitest.config.ts`.
 - **`BETTER_AUTH_URL`** — the Worker's public base URL. In
   `wrangler.jsonc` it is the var
   `https://learn-mcp-step-04.mehreen676.workers.dev`; `.dev.vars`

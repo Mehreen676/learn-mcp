@@ -2,7 +2,7 @@ import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { jwt, organization } from "better-auth/plugins";
 import { drizzle } from "drizzle-orm/d1";
-import { eq } from "drizzle-orm";
+import { asc, eq } from "drizzle-orm";
 import { mcp } from "@better-auth/mcp";
 import { cimd } from "@better-auth/cimd";
 import * as schema from "./auth-schema";
@@ -74,6 +74,28 @@ export interface AuthConfig {
 /** The canonical MCP resource identifier for this Worker. */
 export function mcpResource(baseURL: string): string {
 	return `${baseURL.replace(/\/$/, "")}/mcp`;
+}
+
+/**
+ * The default company for a token when the session has no active
+ * organization: the user's EARLIEST membership (their personal
+ * company, created at sign-up), with the organization id as a
+ * deterministic tie-break. An unordered limit(1) could pick any
+ * company the user belongs to, so a multi-company user might
+ * silently connect as the wrong company.
+ */
+export async function defaultOrganizationId(
+	d1: D1Database,
+	userId: string,
+): Promise<string | undefined> {
+	const db = drizzle(d1, { schema });
+	const memberships = await db
+		.select({ organizationId: schema.member.organizationId })
+		.from(schema.member)
+		.where(eq(schema.member.userId, userId))
+		.orderBy(asc(schema.member.createdAt), asc(schema.member.organizationId))
+		.limit(1);
+	return memberships[0]?.organizationId;
 }
 
 export function createAuth(config: AuthConfig) {
@@ -151,12 +173,9 @@ export function createAuth(config: AuthConfig) {
 									organizationId = sessions[0]?.activeOrganizationId ?? undefined;
 								}
 								if (!organizationId) {
-									const memberships = await db
-										.select({ organizationId: schema.member.organizationId })
-										.from(schema.member)
-										.where(eq(schema.member.userId, user.id))
-										.limit(1);
-									organizationId = memberships[0]?.organizationId;
+									// Deterministic default: earliest membership (the
+									// personal company), never an arbitrary row.
+									organizationId = await defaultOrganizationId(config.db, user.id);
 								}
 								return organizationId ? { org_id: organizationId } : {};
 							},

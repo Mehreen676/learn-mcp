@@ -532,6 +532,20 @@ const SUMMARY_SQL: Record<SummaryGrouping, string> = {
 
 BUSINESS_SQL.push(...Object.values(SUMMARY_SQL));
 
+/**
+ * Totals for get_sales_summary, computed in ONE org-scoped aggregate.
+ * Summing the per-group rows would double-count orders: under
+ * product grouping a multi-item order appears in several groups, so
+ * its COUNT(DISTINCT order_id) would be added once per product.
+ */
+const SUMMARY_TOTALS_SQL = `SELECT COUNT(DISTINCT oi.order_id)::int AS orders,
+		COALESCE(SUM(oi.quantity), 0)::int AS quantity,
+		COALESCE(SUM(oi.quantity * oi.unit_price), 0)::float8 AS revenue
+	FROM order_items oi
+	WHERE oi.org_id = $1`;
+
+BUSINESS_SQL.push(SUMMARY_TOTALS_SQL);
+
 export interface SalesSummary {
 	groupBy: SummaryGrouping;
 	rows: Array<{ key: string; label: string; orders: number; quantity: number; revenue: number }>;
@@ -545,14 +559,11 @@ export async function getSalesSummary(
 ): Promise<SalesSummary> {
 	return forTenant(exec, orgId, async (tx) => {
 		const rows = await tx.query<SalesSummary["rows"][number]>(SUMMARY_SQL[groupBy], [orgId]);
+		const totalsRows = await tx.query<SalesSummary["totals"]>(SUMMARY_TOTALS_SQL, [orgId]);
 		return {
 			groupBy,
 			rows,
-			totals: {
-				orders: rows.reduce((sum, row) => sum + row.orders, 0),
-				quantity: rows.reduce((sum, row) => sum + row.quantity, 0),
-				revenue: rows.reduce((sum, row) => sum + row.revenue, 0),
-			},
+			totals: totalsRows[0] ?? { orders: 0, quantity: 0, revenue: 0 },
 		};
 	});
 }

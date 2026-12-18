@@ -82,6 +82,8 @@ function checkoutCompleted(
 		data: {
 			object: {
 				id: sessionId,
+				mode: "subscription",
+				payment_status: "paid",
 				customer: "cus_test_a",
 				subscription: "sub_test_a",
 				// The attack: metadata naming another company. The
@@ -267,6 +269,164 @@ describe("cancellation, out-of-order events, and queued work", () => {
 		expect(result.rowsFailed).toBe(1);
 		// And company B (never subscribed, free+active) is not refused.
 		expect(await queuedWorkBillingRefusal(exec, ORG_B)).toBeNull();
+	});
+});
+
+describe("subscription lifecycle (payment_status, recovery, plan change)", () => {
+	it("an unpaid completed session grants nothing; async payment success then applies", async () => {
+		const { fetchFn } = fakeStripe("cs_test_a_pro2");
+		await createCheckoutSession({ exec, ctx: adminA, planId: "pro", stripe: stripeConfig, fetchFn });
+		const unpaid = checkoutCompleted("evt_unpaid_1", 3000, "cs_test_a_pro2", ORG_A);
+		unpaid.data.object.payment_status = "unpaid";
+		unpaid.data.object.subscription = "sub_test_a2";
+		expect((await applyStripeEvent(exec, unpaid)).outcome).toBe("ignored");
+		expect((await getCompanyBilling(exec, ORG_A)).plan.planId).toBe("free");
+		// Not ledger-recorded as applied: the async success can apply.
+		const paid: StripeEvent = {
+			id: "evt_async_paid_1",
+			type: "checkout.session.async_payment_succeeded",
+			created: 3100,
+			data: {
+				object: {
+					id: "cs_test_a_pro2",
+					mode: "subscription",
+					payment_status: "paid",
+					customer: "cus_test_a",
+					subscription: "sub_test_a2",
+				},
+			},
+		};
+		expect(await applyStripeEvent(exec, paid)).toMatchObject({
+			outcome: "applied",
+			planId: "pro",
+			status: "active",
+		});
+	});
+
+	it("invoice.payment_failed -> past_due, invoice.payment_succeeded recovers to active", async () => {
+		const failed: StripeEvent = {
+			id: "evt_inv_failed_1",
+			type: "invoice.payment_failed",
+			created: 3200,
+			data: { object: { id: "in_1", customer: "cus_test_a", subscription: "sub_test_a2" } },
+		};
+		expect(await applyStripeEvent(exec, failed)).toMatchObject({ outcome: "applied", status: "past_due" });
+		expect((await getCompanyBilling(exec, ORG_A)).status).toBe("past_due");
+		const succeeded: StripeEvent = {
+			id: "evt_inv_paid_1",
+			type: "invoice.payment_succeeded",
+			created: 3300,
+			data: { object: { id: "in_1", customer: "cus_test_a", subscription: "sub_test_a2" } },
+		};
+		expect(await applyStripeEvent(exec, succeeded)).toMatchObject({
+			outcome: "applied",
+			planId: "pro",
+			status: "active",
+		});
+	});
+
+	it("subscription.updated maps the price id to a plan change; duplicate + older events ignored", async () => {
+		const updated: StripeEvent = {
+			id: "evt_sub_updated_1",
+			type: "customer.subscription.updated",
+			created: 3400,
+			data: {
+				object: {
+					id: "sub_test_a2",
+					customer: "cus_test_a",
+					status: "active",
+					current_period_end: 1_800_000_000,
+					items: { data: [{ price: { id: "price_team_test" } }] },
+					metadata: { org_id: ORG_B, plan_id: "free" },
+				},
+			},
+		};
+		const priceIds = { pro: "price_pro_test", team: "price_team_test" };
+		expect(await applyStripeEvent(exec, updated, { priceIds })).toMatchObject({
+			outcome: "applied",
+			orgId: ORG_A,
+			planId: "team",
+			status: "active",
+		});
+		expect((await applyStripeEvent(exec, updated, { priceIds })).outcome).toBe("duplicate");
+		const olderFailed: StripeEvent = {
+			id: "evt_inv_failed_old",
+			type: "invoice.payment_failed",
+			created: 3350,
+			data: { object: { id: "in_0", customer: "cus_test_a", subscription: "sub_test_a2" } },
+		};
+		expect((await applyStripeEvent(exec, olderFailed)).outcome).toBe("stale");
+		expect((await getCompanyBilling(exec, ORG_A)).status).toBe("active");
+		// Unknown subscription changes nothing.
+		const unknown: StripeEvent = {
+			id: "evt_sub_unknown",
+			type: "customer.subscription.updated",
+			created: 3450,
+			data: { object: { id: "sub_never_recorded", status: "active" } },
+		};
+		expect((await applyStripeEvent(exec, unknown)).outcome).toBe("unknown-session");
+	});
+
+	it("cancel_at_period_end keeps the plan; an expired session grants nothing", async () => {
+		const cancelling: StripeEvent = {
+			id: "evt_sub_cancelling",
+			type: "customer.subscription.updated",
+			created: 3500,
+			data: {
+				object: {
+					id: "sub_test_a2",
+					customer: "cus_test_a",
+					status: "active",
+					cancel_at_period_end: true,
+					current_period_end: 1_800_000_000,
+					items: { data: [{ price: { id: "price_team_test" } }] },
+				},
+			},
+		};
+		expect(
+			await applyStripeEvent(exec, cancelling, {
+				priceIds: { pro: "price_pro_test", team: "price_team_test" },
+			}),
+		).toMatchObject({ outcome: "applied", planId: "team", status: "active" });
+
+		const { fetchFn } = fakeStripe("cs_test_a_expired");
+		await createCheckoutSession({ exec, ctx: adminA, planId: "pro", stripe: stripeConfig, fetchFn });
+		const expired: StripeEvent = {
+			id: "evt_session_expired",
+			type: "checkout.session.expired",
+			created: 3700,
+			data: { object: { id: "cs_test_a_expired", mode: "subscription", payment_status: "unpaid" } },
+		};
+		expect((await applyStripeEvent(exec, expired)).outcome).toBe("ignored");
+		expect((await getCompanyBilling(exec, ORG_A)).plan.planId).toBe("team");
+		// An older completion redelivery cannot apply after expiry.
+		const lateCompleted = checkoutCompleted("evt_expired_late", 3650, "cs_test_a_expired", ORG_A);
+		expect((await applyStripeEvent(exec, lateCompleted)).outcome).toBe("stale");
+		expect((await getCompanyBilling(exec, ORG_A)).plan.planId).toBe("team");
+	});
+
+	it("a canceled subscription is not resurrected by a later invoice payment", async () => {
+		const deleted: StripeEvent = {
+			id: "evt_cancel_2",
+			type: "customer.subscription.deleted",
+			created: 3800,
+			data: { object: { id: "sub_test_a2", customer: "cus_test_a" } },
+		};
+		expect(await applyStripeEvent(exec, deleted)).toMatchObject({
+			outcome: "applied",
+			planId: "free",
+			status: "canceled",
+		});
+		const finalInvoice: StripeEvent = {
+			id: "evt_inv_final",
+			type: "invoice.payment_succeeded",
+			created: 3900,
+			data: { object: { id: "in_final", customer: "cus_test_a", subscription: "sub_test_a2" } },
+		};
+		expect((await applyStripeEvent(exec, finalInvoice)).outcome).toBe("ignored");
+		const billing = await getCompanyBilling(exec, ORG_A);
+		expect(billing.plan.planId).toBe("free");
+		expect(billing.status).toBe("canceled");
 	});
 });
 

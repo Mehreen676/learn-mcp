@@ -31,9 +31,9 @@ describe("eval set", () => {
 		}
 	});
 
-	it("inventory eval set has 25 realistic prompts with unique ids", () => {
-		expect(inventoryEvals).toHaveLength(25);
-		expect(new Set(inventoryEvals.map((e) => e.id)).size).toBe(25);
+	it("inventory eval set has 28 realistic prompts with unique ids", () => {
+		expect(inventoryEvals).toHaveLength(28);
+		expect(new Set(inventoryEvals.map((e) => e.id)).size).toBe(28);
 	});
 
 	it("every expected tool exists in the server's tool scopes", () => {

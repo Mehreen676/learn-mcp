@@ -9,6 +9,7 @@ import type { QueryExecutor } from "./db/queries";
 import {
 	computeReportSummary,
 	createReportRow,
+	markReportFailed,
 	markReportRefused,
 	publishReport,
 	readOrdersPage,
@@ -90,6 +91,34 @@ export class SalesReportWorkflow extends WorkflowEntrypoint<
 	ReportParams
 > {
 	async run(
+		event: Readonly<WorkflowEvent<ReportParams>>,
+		step: WorkflowStep,
+	): Promise<{ reportId: string; status: string }> {
+		try {
+			return await this.runReport(event, step);
+		} catch (error) {
+			// A step exhausted its retries (or the run failed some
+			// other unexpected way): mark the row failed so it never
+			// sits in "running" forever, then rethrow so the Workflow
+			// instance itself also ends failed. Best effort — if the
+			// database is the thing that is down, this cannot land.
+			try {
+				const exec = executorForParams(this.env, event.payload);
+				await markReportFailed(
+					exec,
+					event.payload.envelope.orgId,
+					event.instanceId,
+					"Failed: the report job hit an unexpected error and its retries ran out, so the report was not published. Start a new report to try again.",
+				);
+			} catch {
+				// Nothing more can be recorded; the rethrow below is
+				// the honest signal.
+			}
+			throw error;
+		}
+	}
+
+	private async runReport(
 		event: Readonly<WorkflowEvent<ReportParams>>,
 		step: WorkflowStep,
 	): Promise<{ reportId: string; status: string }> {

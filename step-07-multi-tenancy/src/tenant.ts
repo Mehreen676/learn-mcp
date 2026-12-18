@@ -59,10 +59,11 @@ export function isTenantTier(value: unknown): value is TenantTier {
  * the caller is not (or is no longer) a member of the company the
  * token names — the caller must fail closed.
  *
- * `db` is the AUTH_DB D1 binding (auth data only). The tier column
- * arrives with D1 migration 0001; until that migration is applied
- * locally the lookup falls back to 'shared', which is every existing
- * company's tier anyway.
+ * `db` is the AUTH_DB D1 binding (auth data only). The tier lookup
+ * FAILS CLOSED: if the organization row is missing, its tier is not
+ * a known value, or the query itself fails, this returns null and
+ * the caller refuses the request. Defaulting to 'shared' on error
+ * would silently route an enterprise tenant to the shared database.
  */
 export async function resolveTenantContext(
 	db: D1Database,
@@ -80,19 +81,20 @@ export async function resolveTenantContext(
 	if (!membership) {
 		return null;
 	}
-	let tier: TenantTier = "shared";
+	let tier: TenantTier;
 	try {
 		const org = await db
 			.prepare("SELECT tier FROM organization WHERE id = ?")
 			.bind(orgId)
 			.first<{ tier: string }>();
-		if (org && isTenantTier(org.tier)) {
-			tier = org.tier;
+		if (!org || !isTenantTier(org.tier)) {
+			return null;
 		}
+		tier = org.tier;
 	} catch {
-		// The tier column is not there yet (migration 0001 not applied
-		// to this local D1): every company is shared-tier in that
-		// state, which is the fallback above.
+		// Tier unknown (e.g. migration 0001 not applied): fail closed
+		// rather than guessing 'shared' and routing to the wrong DB.
+		return null;
 	}
 	return {
 		orgId,

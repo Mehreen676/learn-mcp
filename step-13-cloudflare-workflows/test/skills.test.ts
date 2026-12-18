@@ -9,7 +9,7 @@ import {
 	getCompanyPlaybook,
 	updateCompanyPlaybook,
 } from "../src/db/playbook";
-import type { SettingsCache } from "../src/db/settings";
+import { updateCompanySettings, type SettingsCache } from "../src/db/settings";
 import type { TenantContext } from "../src/tenant";
 import {
 	SHARED_SKILL_URI,
@@ -270,5 +270,32 @@ describe("update_company_playbook's write path", () => {
 		await expect(
 			updateCompanyPlaybook(exec, ctxA, { salesTarget: -1 }, cache),
 		).rejects.toThrow("zero or more");
+	});
+});
+
+describe("playbook loader failure and cache invalidation", () => {
+	it("a failing loader serves an explicit error state, never a default empty playbook", async () => {
+		const source = createSkillSource({
+			ctx: ctxA,
+			loadPlaybook: async () => {
+				throw new Error("database unreachable");
+			},
+		});
+		const read = await source.read(playbookSkillUri(ORG_A), CTX);
+		const text = read && "text" in read ? read.text : "";
+		expect(text).toContain("could not be loaded");
+		expect(text).toContain("UNKNOWN");
+		expect(text).not.toContain("Monthly sales target: 0");
+		// The shared skill still lists alongside the error state.
+		const listed = await source.list({}, CTX);
+		expect(listed.skills.map((s) => s.uri)).toContain(SHARED_SKILL_URI);
+	});
+
+	it("update_company_settings also invalidates the cached playbook bundle", async () => {
+		await getCompanyPlaybook(exec, ctxA, cache);
+		expect(store.has(`org:${ORG_A}:playbook`)).toBe(true);
+		await updateCompanySettings(exec, ctxA, { salesThreshold: 4242 }, cache);
+		expect(store.has(`org:${ORG_A}:playbook`)).toBe(false);
+		expect(store.has(`org:${ORG_A}:settings`)).toBe(false);
 	});
 });

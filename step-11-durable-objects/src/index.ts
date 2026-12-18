@@ -13,7 +13,7 @@ import {
 	salesChartHtml,
 } from "./widgets/assets";
 import { z } from "zod";
-import { createAuth, mcpResource, type Auth } from "./auth";
+import { createAuth, mcpResource, requireAuthSecret, type Auth } from "./auth";
 import { consentPageHtml, signInPageHtml } from "./pages";
 import {
 	QUESTION_NAMES,
@@ -51,7 +51,6 @@ import {
 } from "./db/settings";
 import { SkillsExtension } from "@modelcontextprotocol/server/ext/skills";
 import {
-	DEFAULT_PLAYBOOK_BUNDLE,
 	getCompanyPlaybook,
 	updateCompanyPlaybook,
 } from "./db/playbook";
@@ -179,9 +178,6 @@ type StepEnv = Env & {
 	EMBEDDER?: string;
 };
 
-/** Fallback used ONLY for local development and the offline test suite. */
-const LOCAL_DEV_ONLY_SECRET = "<MASKED_SECRET_002>";
-
 function baseURL(request: Request): string {
 	const configured = (env as StepEnv).BETTER_AUTH_URL;
 	return (configured ?? new URL(request.url).origin).replace(/\/$/, "");
@@ -191,7 +187,7 @@ function getAuth(request: Request): Auth {
 	return createAuth({
 		db: env.AUTH_DB,
 		baseURL: baseURL(request),
-		secret: (env as StepEnv).BETTER_AUTH_SECRET ?? LOCAL_DEV_ONLY_SECRET,
+		secret: requireAuthSecret((env as StepEnv).BETTER_AUTH_SECRET),
 	});
 }
 
@@ -692,7 +688,12 @@ function createServer(identity: Identity): McpServer {
 			loadPlaybook: async () => {
 				const exec = routeExecutor(identity, getRoutes());
 				if (!exec) {
-					return { ...DEFAULT_PLAYBOOK_BUNDLE };
+					// Honest failure: the SkillSource turns this into an
+					// explicit "could not be loaded" playbook, never a
+					// default empty one that looks like target 0.
+					throw new Error(
+						"The sales database is not configured for this company's tier (Hyperdrive binding missing), so the company playbook cannot be loaded.",
+					);
 				}
 				const { bundle } = await getCompanyPlaybook(exec, identity, getSettingsCache());
 				return bundle;
@@ -986,21 +987,7 @@ function createServer(identity: Identity): McpServer {
 					"WHERE member.user_id = ? ORDER BY member.created_at ASC",
 			)
 				.bind(identity.userId)
-				.all<{ companyId: string; name: string; role: string; tier: string }>()
-				.catch(async () => {
-					// Local D1 without migration 0001 applied yet: the tier
-					// column is absent, and every company is shared-tier.
-					const fallback = await env.AUTH_DB.prepare(
-						"SELECT organization.id AS companyId, organization.name AS name, member.role AS role " +
-							"FROM member JOIN organization ON organization.id = member.organization_id " +
-							"WHERE member.user_id = ? ORDER BY member.created_at ASC",
-					)
-						.bind(identity.userId)
-						.all<{ companyId: string; name: string; role: string }>();
-					return {
-						results: fallback.results.map((row) => ({ ...row, tier: "shared" })),
-					};
-				});
+				.all<{ companyId: string; name: string; role: string; tier: string }>();
 			const companies = result.results.map((row) => ({
 				...row,
 				active: row.companyId === identity.orgId,

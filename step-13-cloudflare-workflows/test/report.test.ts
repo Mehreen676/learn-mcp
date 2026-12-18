@@ -9,6 +9,7 @@ import {
 	computeReportSummary,
 	createReportRow,
 	getReport,
+	markReportFailed,
 	publishReport,
 	readOrdersPage,
 	saveReportSummary,
@@ -153,5 +154,19 @@ describe("tenant isolation", () => {
 		await expect(getReport(exec, ORG_B, "run-missing")).rejects.toThrow(
 			/Report run not found in your company/,
 		);
+	});
+});
+
+describe("markReportFailed", () => {
+	it("marks a running report failed with a reason, never overwriting published", async () => {
+		await createReportRow(exec, ORG_A, STARTER, "run-failed", 2025);
+		await markReportFailed(exec, ORG_A, "run-failed", "Failed: retries ran out.");
+		const failed = await getReport(exec, ORG_A, "run-failed");
+		expect(failed.status).toBe("failed");
+		expect(failed.refusalReason).toMatch(/retries ran out/);
+
+		await markReportFailed(exec, ORG_A, "run-publish", "Failed: too late.");
+		const published = await getReport(exec, ORG_A, "run-publish");
+		expect(published.status).toBe("published");
 	});
 });

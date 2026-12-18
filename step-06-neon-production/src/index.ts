@@ -4,6 +4,7 @@ import { createMcpHandler } from "agents/mcp/server";
 import { requireMcpAuth } from "@better-auth/mcp";
 import { z } from "zod";
 import { createAuth, mcpResource, type Auth } from "./auth";
+import { requireBetterAuthSecret } from "./auth-secret";
 import { consentPageHtml, signInPageHtml } from "./pages";
 import {
 	QUESTION_NAMES,
@@ -66,9 +67,6 @@ type StepEnv = Env & {
 	HYPERDRIVE?: Hyperdrive;
 };
 
-/** Fallback used ONLY for local development and the offline test suite. */
-const LOCAL_DEV_ONLY_SECRET = "<MASKED_SECRET_002>";
-
 function baseURL(request: Request): string {
 	const configured = (env as StepEnv).BETTER_AUTH_URL;
 	return (configured ?? new URL(request.url).origin).replace(/\/$/, "");
@@ -78,7 +76,7 @@ function getAuth(request: Request): Auth {
 	return createAuth({
 		db: env.AUTH_DB,
 		baseURL: baseURL(request),
-		secret: (env as StepEnv).BETTER_AUTH_SECRET ?? LOCAL_DEV_ONLY_SECRET,
+		secret: requireBetterAuthSecret((env as StepEnv).BETTER_AUTH_SECRET),
 	});
 }
 

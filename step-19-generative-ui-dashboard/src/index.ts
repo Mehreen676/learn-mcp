@@ -17,6 +17,7 @@ import {
 import { DASHBOARD_INTENTS, buildDashboard } from "./dashboard";
 import { z } from "zod";
 import { createAuth, mcpResource, type Auth } from "./auth";
+import { requireAuthSecret } from "./auth-secret";
 import { consentPageHtml, signInPageHtml } from "./pages";
 import {
 	QUESTION_NAMES,
@@ -264,8 +265,6 @@ type StepEnv = Env & {
 	SALES_REPORT_WORKFLOW?: Workflow<ReportParams>;
 };
 
-/** Fallback used ONLY for local development and the offline test suite. */
-const LOCAL_DEV_ONLY_SECRET = "<MASKED_SECRET_002>";
 
 function baseURL(request: Request): string {
 	const configured = (env as StepEnv).BETTER_AUTH_URL;
@@ -276,7 +275,7 @@ function getAuth(request: Request): Auth {
 	return createAuth({
 		db: env.AUTH_DB,
 		baseURL: baseURL(request),
-		secret: (env as StepEnv).BETTER_AUTH_SECRET ?? LOCAL_DEV_ONLY_SECRET,
+		secret: requireAuthSecret((env as StepEnv).BETTER_AUTH_SECRET),
 	});
 }
 
@@ -292,8 +291,7 @@ async function resolveIdentity(claims: Record<string, unknown>): Promise<Identit
 function confirmationKey(): string {
 	const secret =
 		(env as StepEnv).CONFIRMATION_SECRET ??
-		(env as StepEnv).BETTER_AUTH_SECRET ??
-		LOCAL_DEV_ONLY_SECRET;
+		requireAuthSecret((env as StepEnv).BETTER_AUTH_SECRET);
 	// The codec requires a 32+ byte HMAC key; derive one from the
 	// configured secret so a shorter local secret still works.
 	return secret.length >= 32 ? secret : `stockroom-confirmation:${secret}:${secret}`;
@@ -405,9 +403,12 @@ async function withExecutor<T>(
 		if (error instanceof ToolDataError) {
 			return { ok: false, message: error.message };
 		}
+		// Raw database errors can carry schema/connection detail:
+		// log them server-side, answer generically.
+		console.error("database query failed:", error instanceof Error ? error.message : String(error));
 		return {
 			ok: false,
-			message: `The sales database query failed: ${error instanceof Error ? error.message : String(error)}`,
+			message: "The sales database query failed on the server. Please try again; if it keeps failing, tell the server owner to check the Worker logs.",
 		};
 	}
 }
@@ -525,6 +526,9 @@ const ShowDashboardInput = z.object({
 	intent: z.enum(DASHBOARD_INTENTS).describe(
 		"Which dashboard to compose: overview (KPIs + monthly chart + top customers), monthly_trend, top_customers, top_products, or forecast (next 3 months, a labelled estimate).",
 	),
+	period: z.enum(["all_time", "last_3_months", "last_12_months"]).optional().describe(
+		"Which period the numbers cover. Default all_time. Use last_3_months for 'last quarter' and last_12_months for 'last year' — never present all-time numbers as a shorter period.",
+	),
 });
 
 const DashboardBlockSchema = z.union([
@@ -545,6 +549,7 @@ const ShowDashboardOutput = z.object({
 	title: z.string(),
 	blocks: z.array(DashboardBlockSchema),
 	note: z.string(),
+	period: z.string(),
 });
 
 const CreateOrderInput = z.object({
@@ -1039,9 +1044,14 @@ function createServer(identity: Identity): McpServer {
 	// eslint-disable-next-line @typescript-eslint/no-explicit-any
 	(server as any).registerTool = (name: string, config: unknown, handler: (...a: any[]) => Promise<any>) =>
 		rawRegisterTool(name, config as never, (async (...args: unknown[]) => {
+			const started = performance.now();
 			const denied = scopeError(name, identity.scopes);
-			if (denied) return toolError(denied);
+			if (denied) {
+				logToolCall(name, identity, started, "refused");
+				return toolError(denied);
+			}
 			const result = await handler(...args);
+			logToolCall(name, identity, started, result?.isError ? "refused" : "ok");
 			if (TOOL_SCOPES[name] && TOOL_SCOPES[name] !== "mcp:read") {
 				const exec = routeExecutor(identity, getRoutes());
 				if (exec) {
@@ -1283,7 +1293,7 @@ function createServer(identity: Identity): McpServer {
 			title: "Show an intent-driven sales dashboard",
 			description:
 				"Compose a dashboard screen from the user's intent and fill it with the signed-in company's live Neon data. " +
-				"Map plain language to one intent: 'how did we do?' / overview -> overview; 'monthly trend / last quarter' -> monthly_trend; " +
+				"Map plain language to one intent: 'how did we do?' / overview -> overview; 'monthly trend' -> monthly_trend; 'last quarter' -> monthly_trend with period last_3_months; 'last year' -> period last_12_months (default period is all_time — say which period you used); " +
 				"'best customers' -> top_customers; 'best products' -> top_products; 'forecast / next quarter' -> forecast (a labelled estimate). " +
 				"WIDGET: opens the Sales Dashboard widget (KPI cards + chart + table blocks). Prefer this when someone asks to SEE a dashboard or an overview screen; " +
 				"use get_sales_summary for a single grouped total. Read-only; only the caller's company is ever shown.",
@@ -1292,16 +1302,23 @@ function createServer(identity: Identity): McpServer {
 			annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
 			_meta: { ui: { resourceUri: DASHBOARD_URI } },
 		},
-		async ({ intent }) => {
+		async ({ intent, period }) => {
 			const denied = scopeError("show_dashboard", identity.scopes);
 			if (denied) return toolError(denied);
+			const months = period === "last_3_months" ? 3 : period === "last_12_months" ? 12 : undefined;
+			const periodLabel =
+				period === "last_3_months"
+					? "the last 3 months"
+					: period === "last_12_months"
+						? "the last 12 months"
+						: "all time";
 			const result = await withExecutor(identity, async (exec) => {
 				const [month, customer, product] = await Promise.all([
-					getSalesSummary(exec, identity.orgId, "month"),
-					getSalesSummary(exec, identity.orgId, "customer"),
-					getSalesSummary(exec, identity.orgId, "product"),
+					getSalesSummary(exec, identity.orgId, "month", { months }),
+					getSalesSummary(exec, identity.orgId, "customer", { months }),
+					getSalesSummary(exec, identity.orgId, "product", { months }),
 				]);
-				return buildDashboard(intent, { month, customer, product });
+				return buildDashboard(intent, { month, customer, product }, { periodLabel });
 			});
 			if (!result.ok) return toolError(result.message);
 			const dashboard = result.value;

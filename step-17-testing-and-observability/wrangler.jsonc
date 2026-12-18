@@ -117,6 +117,9 @@
 	// No ids to paste — queues bind by name. The dead-letter queue
 	// also has this Worker as consumer, so rows whose messages ran
 	// out of retries are marked failed instead of vanishing.
+	// Step 15 outbox relay: every 15 minutes the scheduled handler
+	// re-publishes unpublished events (failed publish / DLQ recovery).
+	"triggers": { "crons": ["*/15 * * * *"] },
 	"queues": {
 		"producers": [
 			{

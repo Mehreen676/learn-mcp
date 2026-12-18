@@ -44,6 +44,8 @@ export interface Dashboard {
 	title: string;
 	blocks: DashboardBlock[];
 	note: string;
+	/** Human label for the period the numbers cover, e.g. "all time". */
+	period: string;
 }
 
 const TITLES: Record<DashboardIntent, string> = {
@@ -101,8 +103,16 @@ export function forecastNextMonths(monthly: SalesSummary): Array<{ label: string
 export function buildDashboard(
 	intent: DashboardIntent,
 	data: { month: SalesSummary; customer: SalesSummary; product: SalesSummary },
+	options: { periodLabel?: string } = {},
 ): Dashboard {
-	const base = { intent, title: TITLES[intent] };
+	const period = options.periodLabel ?? "all time";
+	const base = { intent, title: TITLES[intent], period };
+	// Empty-data honesty: say so plainly instead of showing bare
+	// headings over zeroed KPIs as if that were a real result.
+	const empty = data.month.rows.length === 0 && data.month.totals.orders === 0;
+	const liveNote = empty
+		? `No sales data yet for your company in this period (${period}). Once orders exist, this dashboard fills in automatically.`
+		: `Live data for your company only, covering ${period}.`;
 	switch (intent) {
 		case "overview":
 			return {
@@ -112,7 +122,7 @@ export function buildDashboard(
 					{ kind: "chart", title: "Revenue by month", rows: data.month.rows },
 					table("Top customers", data.customer, 5),
 				],
-				note: "Live data for your company only.",
+				note: liveNote,
 			};
 		case "monthly_trend":
 			return {
@@ -122,13 +132,13 @@ export function buildDashboard(
 					{ kind: "chart", title: "Revenue by month", rows: data.month.rows },
 					table("Months", data.month, 24),
 				],
-				note: "Live data for your company only.",
+				note: liveNote,
 			};
 		case "top_customers":
 			return {
 				...base,
 				blocks: [...kpis(data.customer), table("Customers by revenue", data.customer)],
-				note: "Live data for your company only.",
+				note: liveNote,
 			};
 		case "top_products":
 			return {
@@ -138,7 +148,7 @@ export function buildDashboard(
 					{ kind: "chart", title: "Revenue by product", rows: data.product.rows.slice(0, 8) },
 					table("Products by revenue", data.product),
 				],
-				note: "Live data for your company only.",
+				note: liveNote,
 			};
 		case "forecast": {
 			const forecast = forecastNextMonths(data.month);
@@ -158,7 +168,7 @@ export function buildDashboard(
 						rows: forecast.map((f) => [f.label, fmt(f.revenue)]),
 					},
 				],
-				note: "Forecast is a simple estimate (mean of the last three months), not a promise.",
+				note: empty ? liveNote : `Forecast is a simple estimate (mean of the last three months with data, ${period}), not a promise.`,
 			};
 		}
 	}

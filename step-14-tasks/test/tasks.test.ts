@@ -6,8 +6,11 @@ import { vector } from "@electric-sql/pglite-pgvector";
 import { beforeAll, describe, expect, it } from "vitest";
 import type { QueryExecutor } from "../src/db/queries";
 import {
+	cancelReportIfStarterRemoved,
 	computeReportSummary,
 	createReportRow,
+	markReportCancelled,
+	markReportFailed,
 	getReport,
 	saveReportSummary,
 	setReportStatus,
@@ -180,5 +183,61 @@ describe("task states in the database", () => {
 		await expect(getReport(exec, ORG_B, "task-missing")).rejects.toThrow(
 			/Report run not found in your company/,
 		);
+	});
+});
+
+describe("authority re-check while input_required", () => {
+	it("a starter removed during waiting_confirmation ends the task cancelled, not failed", async () => {
+		await createReportRow(exec, ORG_A, STARTER, "task-removed-starter", 2024, 2025);
+		await setReportStatus(exec, ORG_A, "task-removed-starter", "waiting_confirmation");
+		const waiting = await getReport(exec, ORG_A, "task-removed-starter");
+		expect(reportToTask(waiting, "waiting").status).toBe("input_required");
+
+		const cancelled = await cancelReportIfStarterRemoved(exec, ORG_A, waiting, {
+			memberRole: async () => null,
+		});
+		expect(cancelled).toBe(true);
+		const report = await getReport(exec, ORG_A, "task-removed-starter");
+		expect(report.status).toBe("cancelled");
+		const task = reportToTask(report, "terminated");
+		expect(task.status).toBe("cancelled");
+		expect(task.statusMessage).toMatch(/no longer a member/);
+		expect(task.error).toBeUndefined();
+	});
+
+	it("a starter who is still a member (even demoted to member) keeps waiting", async () => {
+		await createReportRow(exec, ORG_A, STARTER, "task-demoted-starter", 2024, 2025);
+		await setReportStatus(exec, ORG_A, "task-demoted-starter", "waiting_confirmation");
+		const waiting = await getReport(exec, ORG_A, "task-demoted-starter");
+		const cancelled = await cancelReportIfStarterRemoved(exec, ORG_A, waiting, {
+			memberRole: async () => "member",
+		});
+		expect(cancelled).toBe(false);
+		expect((await getReport(exec, ORG_A, "task-demoted-starter")).status).toBe(
+			"waiting_confirmation",
+		);
+	});
+
+	it("decline/timeout cancellation and failure marking keep their reasons and states", async () => {
+		await createReportRow(exec, ORG_A, STARTER, "task-declined", 2024, 2025);
+		await setReportStatus(exec, ORG_A, "task-declined", "waiting_confirmation");
+		await markReportCancelled(
+			exec,
+			ORG_A,
+			"task-declined",
+			"Cancelled: the large report was not confirmed within 24 hours, so it was not run.",
+		);
+		const declined = await getReport(exec, ORG_A, "task-declined");
+		expect(reportToTask(declined, "complete").status).toBe("cancelled");
+		expect(reportToTask(declined, "complete").statusMessage).toMatch(/not confirmed/);
+
+		await createReportRow(exec, ORG_A, STARTER, "task-failed", 2025, 2025);
+		await markReportFailed(exec, ORG_A, "task-failed", "Failed: retries ran out.");
+		const failed = await getReport(exec, ORG_A, "task-failed");
+		expect(failed.status).toBe("failed");
+		expect(reportToTask(failed, "errored").status).toBe("failed");
+		// A cancelled task is not overwritten by a later failure mark.
+		await markReportFailed(exec, ORG_A, "task-declined", "Failed: too late.");
+		expect((await getReport(exec, ORG_A, "task-declined")).status).toBe("cancelled");
 	});
 });

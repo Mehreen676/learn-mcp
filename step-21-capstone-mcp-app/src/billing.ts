@@ -371,7 +371,7 @@ export type WebhookOutcome =
 	| { outcome: "duplicate"; orgId: string }
 	| { outcome: "stale"; orgId: string }
 	| { outcome: "unknown-session" }
-	| { outcome: "ignored"; reason: string };
+	| { outcome: "ignored"; reason: string; orgId?: string };
 
 function asString(value: unknown): string | null {
 	return typeof value === "string" && value ? value : null;
@@ -384,40 +384,82 @@ function asString(value: unknown): string | null {
  * is what the company-A-session-naming-B test proves.
  *
  * Handled events:
- *   - checkout.session.completed → the recorded plan, active.
+ *   - checkout.session.completed → the recorded plan, active, ONLY
+ *     when mode=subscription and payment_status=paid. An unpaid /
+ *     async-payment session changes nothing (and is not recorded in
+ *     the ledger, so the later async_payment_succeeded can apply).
+ *   - checkout.session.async_payment_succeeded → same, once paid.
+ *   - checkout.session.expired / async_payment_failed → session
+ *     marked expired, plan untouched.
+ *   - customer.subscription.updated → status + period end from the
+ *     subscription; plan from the subscription's price id mapped
+ *     through OUR price configuration / plans table (never metadata).
+ *     cancel_at_period_end keeps the plan active until deletion.
  *   - customer.subscription.deleted → back to free, canceled (queued
  *     work then stops at its next run-time check).
  *   - invoice.payment_failed → past_due (plan kept, grace period).
+ *   - invoice.payment_succeeded → past_due recovers to active.
+ * A canceled subscription is never resurrected by invoice/subscription
+ * events for that same subscription; only a new paid checkout (new
+ * subscription) reactivates. Duplicate deliveries and events older
+ * than the last applied change are ignored via the billing_events
+ * ledger + last_event_created guard, in the same transaction.
  * Anything else is acknowledged and ignored.
  */
 export async function applyStripeEvent(
 	exec: QueryExecutor,
 	event: StripeEvent,
+	options: { priceIds?: Partial<Record<PlanId, string | undefined>> } = {},
 ): Promise<WebhookOutcome> {
 	const object = event.data.object;
 
 	let orgId: string | null = null;
 	let targetPlan: PlanId | null = null;
 	let targetStatus: BillingStatus | null = null;
+	let markSessionExpired = false;
 
-	if (event.type === "checkout.session.completed") {
+	const isCheckoutPaid =
+		event.type === "checkout.session.completed" ||
+		event.type === "checkout.session.async_payment_succeeded";
+	const isCheckoutDead =
+		event.type === "checkout.session.expired" ||
+		event.type === "checkout.session.async_payment_failed";
+
+	if (isCheckoutPaid || isCheckoutDead) {
 		const sessionId = asString(object.id);
 		if (!sessionId) return { outcome: "ignored", reason: "no session id" };
+		if (isCheckoutPaid) {
+			// Fail closed on payment state: a completed session is not
+			// proof of payment (async methods complete unpaid first).
+			if (object.mode !== "subscription") {
+				return { outcome: "ignored", reason: "checkout session is not a subscription" };
+			}
+			if (object.payment_status !== "paid") {
+				return {
+					outcome: "ignored",
+					reason: `checkout session not paid (payment_status=${String(object.payment_status ?? "unknown")})`,
+				};
+			}
+		}
 		const rows = await exec.query<{ org_id: string; plan_id: string }>(
 			"SELECT org_id, plan_id FROM billing_lookup_checkout_session($1)",
 			[sessionId],
 		);
 		if (!rows[0]) return { outcome: "unknown-session" };
 		orgId = rows[0].org_id;
-		targetPlan = rows[0].plan_id as PlanId;
-		targetStatus = "active";
+		if (isCheckoutDead) {
+			markSessionExpired = true;
+		} else {
+			targetPlan = rows[0].plan_id as PlanId;
+			targetStatus = "active";
+		}
 	} else if (
 		event.type === "customer.subscription.deleted" ||
-		event.type === "invoice.payment_failed"
+		event.type === "customer.subscription.updated" ||
+		event.type === "invoice.payment_failed" ||
+		event.type === "invoice.payment_succeeded"
 	) {
-		const subscriptionId =
-			asString(object.subscription) ??
-			(event.type === "customer.subscription.deleted" ? asString(object.id) : null);
+		const subscriptionId = subscriptionIdOf(event.type, object);
 		if (!subscriptionId) return { outcome: "ignored", reason: "no subscription id" };
 		const rows = await exec.query<{ org_id: string }>(
 			"SELECT org_id FROM billing_lookup_subscription($1)",
@@ -428,8 +470,30 @@ export async function applyStripeEvent(
 		if (event.type === "customer.subscription.deleted") {
 			targetPlan = "free";
 			targetStatus = "canceled";
-		} else {
+		} else if (event.type === "invoice.payment_failed") {
 			targetStatus = "past_due";
+		} else if (event.type === "invoice.payment_succeeded") {
+			targetStatus = "active";
+		} else {
+			// customer.subscription.updated
+			const status = asString(object.status);
+			if (status === "active" || status === "trialing") {
+				targetStatus = "active";
+			} else if (status === "past_due" || status === "unpaid" || status === "incomplete") {
+				targetStatus = "past_due";
+			} else if (status === "canceled" || status === "incomplete_expired") {
+				targetPlan = "free";
+				targetStatus = "canceled";
+			} else {
+				return { outcome: "ignored", reason: `subscription status ${status ?? "unknown"} not applied`, orgId };
+			}
+			// Plan change (e.g. portal upgrade/downgrade): map the
+			// subscription's price id through our own configuration.
+			// Unknown price = keep the current plan, never guess.
+			const priceId = subscriptionPriceId(object);
+			if (priceId && targetStatus !== "canceled") {
+				targetPlan = await planForPriceId(exec, priceId, options.priceIds);
+			}
 		}
 	} else {
 		return { outcome: "ignored", reason: `unhandled event type ${event.type}` };
@@ -437,11 +501,8 @@ export async function applyStripeEvent(
 
 	const company = orgId;
 	const customerId = asString(object.customer);
-	const subscriptionId =
-		asString(object.subscription) ??
-		(event.type === "customer.subscription.deleted" ? asString(object.id) : null);
-	const periodEndSeconds =
-		typeof object.current_period_end === "number" ? object.current_period_end : null;
+	const subscriptionId = subscriptionIdOf(event.type, object);
+	const periodEndSeconds = periodEndOf(object);
 
 	return forTenant(exec, company, async (tx) => {
 		// Idempotency first, in the same transaction as the change:
@@ -456,16 +517,53 @@ export async function applyStripeEvent(
 		if (inserted.length === 0) {
 			return { outcome: "duplicate", orgId: company } as WebhookOutcome;
 		}
+		const current = await tx.query<{
+			plan_id: string;
+			status: string;
+			stripe_subscription_id: string | null;
+			last_event_created: string | number;
+		}>(
+			"SELECT plan_id, status, stripe_subscription_id, last_event_created FROM company_billing WHERE org_id = $1",
+			[company],
+		);
 		// Out-of-order guard: never let an older event undo a newer
 		// plan change. (The event is still recorded above, so its
 		// redelivery is a duplicate, not a second chance.)
-		const current = await tx.query<{ plan_id: string; last_event_created: string | number }>(
-			"SELECT plan_id, last_event_created FROM company_billing WHERE org_id = $1",
-			[company],
-		);
 		const lastApplied = Number(current[0]?.last_event_created ?? 0);
 		if (event.created < lastApplied) {
 			return { outcome: "stale", orgId: company } as WebhookOutcome;
+		}
+		if (markSessionExpired) {
+			// Never overwrite a completed session (out-of-order expiry).
+			await tx.query(
+				"UPDATE checkout_sessions SET status = 'expired' WHERE org_id = $1 AND session_id = $2 AND status <> 'completed'",
+				[company, asString(object.id)],
+			);
+			// Advance the out-of-order watermark so an older
+			// completion redelivery cannot apply after expiry.
+			await tx.query(
+				"UPDATE company_billing SET last_event_created = GREATEST(last_event_created, $2) WHERE org_id = $1",
+				[company, event.created],
+			);
+			return {
+				outcome: "ignored",
+				reason: "checkout session expired; plan unchanged",
+				orgId: company,
+			} as WebhookOutcome;
+		}
+		// No resurrection: invoice/subscription events for a canceled
+		// subscription must not reactivate it (e.g. a final invoice
+		// paid after cancellation). A new paid checkout reactivates.
+		if (
+			current[0]?.status === "canceled" &&
+			targetStatus !== "canceled" &&
+			!isCheckoutPaid
+		) {
+			return {
+				outcome: "ignored",
+				reason: "subscription already canceled; event does not reactivate it",
+				orgId: company,
+			} as WebhookOutcome;
 		}
 		const planId = targetPlan ?? ((current[0]?.plan_id as PlanId | undefined) ?? "free");
 		await tx.query(
@@ -491,7 +589,7 @@ export async function applyStripeEvent(
 				event.created,
 			],
 		);
-		if (event.type === "checkout.session.completed") {
+		if (isCheckoutPaid) {
 			await tx.query(
 				"UPDATE checkout_sessions SET status = 'completed' WHERE org_id = $1 AND session_id = $2",
 				[company, asString(object.id)],
@@ -504,6 +602,56 @@ export async function applyStripeEvent(
 			status: targetStatus as BillingStatus,
 		} as WebhookOutcome;
 	});
+}
+
+/** Subscription id from a subscription or invoice event object. */
+function subscriptionIdOf(type: string, object: Record<string, unknown>): string | null {
+	const direct = asString(object.subscription);
+	if (direct) return direct;
+	if (type.startsWith("customer.subscription.")) return asString(object.id);
+	// Newer Stripe invoice shape: parent.subscription_details.subscription
+	const parent = object.parent as { subscription_details?: { subscription?: unknown } } | undefined;
+	return asString(parent?.subscription_details?.subscription);
+}
+
+/** First line-item price id of a subscription object, if present. */
+function subscriptionPriceId(object: Record<string, unknown>): string | null {
+	const items = object.items as
+		| { data?: Array<{ price?: { id?: unknown } }> }
+		| undefined;
+	return asString(items?.data?.[0]?.price?.id);
+}
+
+/** current_period_end lives on the subscription or its first item. */
+function periodEndOf(object: Record<string, unknown>): number | null {
+	if (typeof object.current_period_end === "number") return object.current_period_end;
+	const items = object.items as
+		| { data?: Array<{ current_period_end?: unknown }> }
+		| undefined;
+	const fromItem = items?.data?.[0]?.current_period_end;
+	return typeof fromItem === "number" ? fromItem : null;
+}
+
+/**
+ * Map a Stripe price id to our plan using only our own records:
+ * the configured price ids (secrets) first, then plans.stripe_price_id.
+ * Returns null for an unknown price — the caller keeps the current
+ * plan rather than trusting anything in the event payload.
+ */
+async function planForPriceId(
+	exec: QueryExecutor,
+	priceId: string,
+	configured?: Partial<Record<PlanId, string | undefined>>,
+): Promise<PlanId | null> {
+	for (const planId of PLAN_IDS) {
+		if (configured?.[planId] === priceId) return planId;
+	}
+	const rows = await exec.query<{ plan_id: string }>(
+		"SELECT plan_id FROM plans WHERE stripe_price_id = $1",
+		[priceId],
+	);
+	const found = rows[0]?.plan_id;
+	return found && (PLAN_IDS as readonly string[]).includes(found) ? (found as PlanId) : null;
 }
 
 /**

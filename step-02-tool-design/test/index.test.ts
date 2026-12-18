@@ -1,4 +1,4 @@
-import { exports } from "cloudflare:workers";
+import { env, exports } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 
 /**
@@ -229,4 +229,43 @@ describe("step 02 MCP server (notes toolset)", () => {
 		const rejected = response.error !== undefined || response.result?.isError === true;
 		expect(rejected).toBe(true);
 	});
+});
+
+describe("list_notes truncation is surfaced, not silent", () => {
+	it("flags truncated when more than 1000 notes are stored", async () => {
+		// Seed past KV's 1000-key list page directly in the local
+		// namespace. This runs last: it fills the shared store.
+		const now = new Date().toISOString();
+		for (let start = 0; start < 1005; start += 100) {
+			await Promise.all(
+				Array.from({ length: Math.min(100, 1005 - start) }, (_, offset) => {
+					const i = start + offset;
+					return env.NOTES.put(
+						`note:truncation-${String(i).padStart(4, "0")}`,
+						JSON.stringify({
+							id: `truncation-${i}`,
+							account: "Truncation Test",
+							kind: "note",
+							text: "seeded for the truncation test",
+							createdAt: now,
+							updatedAt: now,
+						}),
+						{
+							metadata: {
+								account: "Truncation Test",
+								kind: "note",
+								preview: "seeded for the truncation test",
+								createdAt: now,
+								updatedAt: now,
+							},
+						},
+					);
+				}),
+			);
+		}
+		const result = await callTool("list_notes", { account: "Truncation Test", limit: 5 });
+		expect(result.structuredContent?.truncated).toBe(true);
+		expect(resultText(result)).toContain("truncated");
+		expect(resultText(result)).toContain("1000");
+	}, 60_000);
 });

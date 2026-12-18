@@ -59,6 +59,7 @@ export class UserState extends DurableObject<Env> {
 	private static readonly EVENT_SUBS_KEY = "eventSubscriptions";
 	private static readonly LAST_THRESHOLD_KEY = "lastThresholdEventId";
 	private static readonly SEEN_EVENTS_KEY = "seenEventIds";
+	private static readonly CONFIRMATION_NONCES_KEY = "consumedConfirmationNonces";
 
 	// --- Draft -----------------------------------------------------------------
 
@@ -234,6 +235,30 @@ export class UserState extends DurableObject<Env> {
 		return (await this.ctx.storage.get<string>(UserState.LAST_THRESHOLD_KEY)) ?? null;
 	}
 
+	// --- Confirmation single-use (step 16) ------------------------------------
+	// Sealed confirmation tokens carry a nonce; consuming it here
+	// (atomic read-check-write in this user's own object) makes each
+	// token single-use inside its five-minute window. Entries are
+	// pruned after ten minutes and capped, so storage stays tiny.
+
+	/** Consume a confirmation nonce; false when already used. */
+	async consumeConfirmationNonce(nonce: string, nowMs: number = Date.now()): Promise<boolean> {
+		return this.ctx.blockConcurrencyWhile(async () => {
+			const stored =
+				(await this.ctx.storage.get<Array<{ nonce: string; expiresAt: number }>>(
+					UserState.CONFIRMATION_NONCES_KEY,
+				)) ?? [];
+			const live = stored.filter((entry) => entry.expiresAt > nowMs);
+			if (live.some((entry) => entry.nonce === nonce)) return false;
+			live.push({ nonce, expiresAt: nowMs + 10 * 60 * 1000 });
+			await this.ctx.storage.put(
+				UserState.CONFIRMATION_NONCES_KEY,
+				live.slice(-50),
+			);
+			return true;
+		});
+	}
+
 	// --- Alarm -----------------------------------------------------------------
 
 	/**
@@ -300,6 +325,10 @@ export class DurableObjectDraftStore implements DraftStore {
 
 	checkRateLimit(nowMs?: number): Promise<RateLimitResult> {
 		return this.stub.checkRateLimit(nowMs);
+	}
+
+	consumeConfirmationNonce(nonce: string): Promise<boolean> {
+		return this.stub.consumeConfirmationNonce(nonce);
 	}
 }
 

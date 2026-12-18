@@ -5,6 +5,7 @@ import { PGlite } from "@electric-sql/pglite";
 import { vector } from "@electric-sql/pglite-pgvector";
 import { beforeAll, describe, expect, it } from "vitest";
 import { createOrder, listOrders, type QueryExecutor } from "../src/db/queries";
+import { requireAuthSecret } from "../src/auth-secret";
 import { listRecentEvents } from "../src/events";
 import {
 	TOOL_SCOPES,
@@ -215,6 +216,14 @@ describe("secret hygiene", () => {
 			expect(text, file).not.toMatch(/sk-[A-Za-z0-9]{20,}/);
 			expect(text, file).not.toMatch(/-----BEGIN (RSA |EC )?PRIVATE KEY-----/);
 		}
+	});
+	it("auth secret fails closed: no committed fallback", () => {
+		expect(() => requireAuthSecret(undefined)).toThrow(/BETTER_AUTH_SECRET is not set/);
+		expect(() => requireAuthSecret("")).toThrow(/fail closed/);
+		expect(requireAuthSecret("a-real-configured-secret")).toBe("a-real-configured-secret");
+		const root = join(dirname(fileURLToPath(import.meta.url)), "..");
+		const indexSource = readFileSync(join(root, "src", "index.ts"), "utf8");
+		expect(indexSource).not.toContain("LOCAL_DEV_ONLY_SECRET");
 	});
 	it("maskEmail never keeps the local part", () => {
 		expect(maskEmail("mehreen@example.com")).toBe("***@example.com");

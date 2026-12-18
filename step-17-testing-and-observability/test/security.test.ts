@@ -3,13 +3,16 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { PGlite } from "@electric-sql/pglite";
 import { vector } from "@electric-sql/pglite-pgvector";
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import { createOrder, listOrders, type QueryExecutor } from "../src/db/queries";
 import { listRecentEvents } from "../src/events";
 import {
 	TOOL_SCOPES,
+	argsHash,
 	auditLog,
+	canonicalJson,
 	confirmationError,
+	effectiveScopes,
 	maskEmail,
 	mintConfirmation,
 	scopeError,
@@ -55,11 +58,26 @@ describe("token audience / issuer / expiry", () => {
 	});
 	it("refuses another issuer and an expired token", () => {
 		expect(
-			tokenClaimsError({ iss: "https://evil.example.com", aud: check.audience }, check),
+			tokenClaimsError(
+				{ iss: "https://evil.example.com", aud: check.audience, exp: check.nowSeconds + 600 },
+				check,
+			),
 		).toMatch(/different issuer/);
 		expect(
 			tokenClaimsError({ iss: check.issuer, aud: check.audience, exp: check.nowSeconds - 1 }, check),
 		).toMatch(/expired/);
+	});
+	it("fails closed when iss, aud or exp is missing or malformed", () => {
+		const good = { iss: check.issuer, aud: check.audience, exp: check.nowSeconds + 600 };
+		expect(tokenClaimsError({ aud: good.aud, exp: good.exp }, check)).toMatch(/different issuer/);
+		expect(tokenClaimsError({ iss: good.iss, exp: good.exp }, check)).toMatch(/different server/);
+		expect(tokenClaimsError({ iss: good.iss, aud: [], exp: good.exp }, check)).toMatch(/different server/);
+		expect(tokenClaimsError({ iss: good.iss, aud: good.aud }, check)).toMatch(/no expiry/);
+		expect(
+			tokenClaimsError({ iss: good.iss, aud: good.aud, exp: "tomorrow" }, check),
+		).toMatch(/no expiry/);
+		// Audience as an array naming this server is accepted.
+		expect(tokenClaimsError({ ...good, aud: [check.audience] }, check)).toBeNull();
 	});
 });
 
@@ -76,8 +94,26 @@ describe("scopes per tool", () => {
 		expect(scopeError("list_orders", ["mcp:read"])).toBeNull();
 		expect(scopeError("create_order", ["mcp:admin"])).toBeNull();
 	});
-	it("OIDC-only tokens pass the scope guard (database role still governs)", () => {
-		expect(scopeError("remove_member", ["openid", "profile", "email"])).toBeNull();
+	it("the guard fails closed with no mcp scope, and OIDC-only tokens get a role ceiling", () => {
+		// No mcp:* scope at all: refused, never waved through.
+		expect(scopeError("list_orders", ["openid", "profile", "email"])).toMatch(/403/);
+		// Claude/ChatGPT-style OIDC-only tokens: ceiling from live role.
+		expect(effectiveScopes(["openid", "email"], "member")).toEqual(["mcp:write"]);
+		expect(effectiveScopes(["openid", "email"], "admin")).toEqual(["mcp:admin"]);
+		expect(scopeError("create_order", effectiveScopes(["openid"], "member"))).toBeNull();
+		expect(scopeError("remove_member", effectiveScopes(["openid"], "member"))).toMatch(/403/);
+		expect(scopeError("remove_member", effectiveScopes(["openid"], "admin"))).toBeNull();
+		// A token that asked for least privilege keeps exactly that,
+		// even for an admin.
+		expect(effectiveScopes(["openid", "mcp:read"], "admin")).toEqual(["openid", "mcp:read"]);
+		expect(scopeError("create_order", effectiveScopes(["mcp:read"], "admin"))).toMatch(/403/);
+	});
+	it("auth server issues mcp scopes and add_policy_document is admin-scoped", () => {
+		const auth = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "..", "src", "auth.ts"), "utf8");
+		for (const scope of ["mcp:read", "mcp:write", "mcp:admin"]) {
+			expect(auth).toContain(`"${scope}"`);
+		}
+		expect(TOOL_SCOPES.add_policy_document).toBe("mcp:admin");
 	});
 });
 
@@ -100,6 +136,28 @@ describe("sealed destructive confirmation", () => {
 		).toMatch(/another user or company/);
 		// Tampered token.
 		expect(await confirmationError(KEY, binding, args, `${token}x`)).toMatch(/another user or company/);
+	});
+	it("is single-use: a replayed token is refused after first verify", async () => {
+		const used = new Set<string>();
+		const consume = async (nonce: string) => {
+			if (used.has(nonce)) return false;
+			used.add(nonce);
+			return true;
+		};
+		const token = await mintConfirmation(KEY, binding, args);
+		expect(await confirmationError(KEY, binding, args, token, consume)).toBeNull();
+		expect(await confirmationError(KEY, binding, args, token, consume)).toMatch(/already been used/);
+	});
+	it("hashes nested arguments canonically (nested mutation changes the hash)", async () => {
+		const a = { email: "dana@example.com", opts: { force: false, nested: { level: 1 } } };
+		const reordered = { opts: { nested: { level: 1 }, force: false }, email: "dana@example.com" };
+		const mutated = { email: "dana@example.com", opts: { force: true, nested: { level: 1 } } };
+		expect(canonicalJson(a)).toBe(canonicalJson(reordered));
+		expect(await argsHash(a)).toBe(await argsHash(reordered));
+		expect(await argsHash(a)).not.toBe(await argsHash(mutated));
+		// Values JSON cannot represent are rejected, not dropped.
+		expect(() => canonicalJson({ a: undefined })).toThrow(/plain JSON/);
+		expect(() => canonicalJson({ a: Number.NaN })).toThrow(/finite/);
 	});
 });
 
@@ -198,6 +256,28 @@ describe("audit log", () => {
 			[ORG_B],
 		);
 		expect(other[0]!.n).toBe(0);
+	});
+	it("surfaces an audit failure instead of swallowing it", async () => {
+		const spy = vi.spyOn(console, "error").mockImplementation(() => undefined);
+		try {
+			const broken: QueryExecutor = {
+				query: async () => {
+					throw new Error("database down");
+				},
+			};
+			const ok = await auditLog(broken, {
+				orgId: ORG_A,
+				userId: "admin-1",
+				tool: "remove_member",
+				result: "refused",
+			});
+			expect(ok).toBe(false);
+			expect(spy).toHaveBeenCalledOnce();
+			expect(String(spy.mock.calls[0]![0])).toContain("audit_log_failed");
+			expect(String(spy.mock.calls[0]![0])).not.toContain("database down");
+		} finally {
+			spy.mockRestore();
+		}
 	});
 });
 

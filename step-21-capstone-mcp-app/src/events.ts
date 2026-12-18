@@ -88,7 +88,8 @@ export interface ThresholdReachedPayload {
 /** stock.low payload (step 21): product, level and reorder point. */
 export interface StockLowPayload {
 	productId: string;
-	productName: string;
+	/** Older stored events only; new payloads are ids/numbers only. */
+	productName?: string;
 	quantityOnHand: number;
 	reorderPoint: number;
 	suggestedAction: string;

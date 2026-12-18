@@ -55,6 +55,7 @@ BETTER_AUTH_URL=http://localhost:8787
 
 # Step 16: HMAC key sealing destructive-action confirmations
 # (remove_member). At least 32 bytes. Set in production with
-# `wrangler secret put CONFIRMATION_SECRET`. When unset, the Worker
-# falls back to BETTER_AUTH_SECRET so older deploys keep working.
+# `wrangler secret put CONFIRMATION_SECRET`. REQUIRED: when unset
+# the Worker fails closed (no fallback secret) and refuses the
+# confirmation path. BETTER_AUTH_SECRET is likewise required.
 # CONFIRMATION_SECRET=<a long random string>

@@ -14,13 +14,15 @@ import { forTenant, type QueryExecutor } from "./db/queries";
  *   Hyperdrive with the server's own stockroom_app role, Workers
  *   AI through the AI binding, webhooks carry event JSON only.
  * - Scopes per tool: TOOL_SCOPES names the least scope each tool
- *   needs (mcp:read / mcp:write / mcp:admin). When a token carries
- *   mcp:* scopes they are enforced (403 when missing). Tokens from
- *   clients that only request the OIDC scopes (openid/profile/
- *   email) carry no mcp:* scope; for those, the database role
- *   check on every request remains the authority — two guards,
- *   and the scope guard tightens automatically as clients adopt
- *   the scopes. Hiding a tool is never the protection.
+ *   needs (mcp:read / mcp:write / mcp:admin), enforced on EVERY
+ *   call (403 when missing). The auth server issues mcp:* scopes
+ *   to clients that request them (a read-only token stays
+ *   read-only); clients that only request OIDC scopes
+ *   (openid/profile/email — Claude/ChatGPT today) get a ceiling
+ *   derived from their LIVE database role instead
+ *   (effectiveScopes), so the guard is never dead and a demotion
+ *   tightens it on the next call. Hiding a tool is never the
+ *   protection.
  * - Sealed confirmations: destructive tools use the SDK's
  *   createRequestStateCodec (HMAC-SHA256, expiry, constant-time
  *   verify). Our bind function puts company + user + tool into
@@ -49,19 +51,24 @@ export function tokenClaimsError(
 	check: TokenClaimCheck,
 ): string | null {
 	const now = check.nowSeconds ?? Math.floor(Date.now() / 1000);
-	if (typeof claims.exp === "number" && claims.exp <= now) {
+	// Fail closed: iss, aud and exp must ALL be present and correct.
+	// A token missing any of them is refused, never waved through.
+	if (typeof claims.exp !== "number" || !Number.isFinite(claims.exp)) {
+		return "The access token has no expiry and is refused here. Sign in again.";
+	}
+	if (claims.exp <= now) {
 		return "The access token has expired. Sign in again.";
 	}
 	const issuer = check.issuer.replace(/\/$/, "");
 	const claimIssuer = typeof claims.iss === "string" ? claims.iss.replace(/\/$/, "") : null;
 	// Better Auth's issuer is the base URL, optionally with its
 	// /api/auth mount path — both are THIS server.
-	if (claimIssuer !== null && claimIssuer !== issuer && claimIssuer !== `${issuer}/api/auth`) {
+	if (claimIssuer === null || (claimIssuer !== issuer && claimIssuer !== `${issuer}/api/auth`)) {
 		return "The access token was issued by a different issuer and is refused here.";
 	}
 	const aud = claims.aud;
 	const audiences = Array.isArray(aud) ? aud : typeof aud === "string" ? [aud] : [];
-	if (audiences.length > 0 && !audiences.includes(check.audience)) {
+	if (audiences.length === 0 || !audiences.includes(check.audience)) {
 		return "The access token was issued for a different server (wrong audience) and is refused here.";
 	}
 	return null;
@@ -86,7 +93,7 @@ export const TOOL_SCOPES: Record<string, ToolScope> = {
 	remove_member: "mcp:admin",
 	search_sales_policy: "mcp:read",
 	find_products: "mcp:read",
-	add_policy_document: "mcp:write",
+	add_policy_document: "mcp:admin",
 	update_company_playbook: "mcp:admin",
 	add_to_draft: "mcp:write",
 	view_draft: "mcp:read",
@@ -104,21 +111,36 @@ export const TOOL_SCOPES: Record<string, ToolScope> = {
 };
 
 /**
- * The per-tool scope guard. Enforced when the token carries any
- * mcp:* scope; a token with only OIDC scopes passes here and is
- * governed by the database role check instead (documented in
- * SECURITY.md — the two guards are independent).
+ * The scopes a call is judged by. A token carrying mcp:* scopes is
+ * judged by exactly those (least privilege the client asked for).
+ * A token with only OIDC scopes gets a ceiling derived from the
+ * caller's live role — admin tools for admins, write (which
+ * implies read) for members — so the guard enforces on every call
+ * without breaking clients that do not request mcp:* scopes yet.
  */
-export function scopeError(tool: string, scopes: string[]): string | null {
-	const mcpScopes = scopes.filter((s) => s.startsWith("mcp:"));
-	if (mcpScopes.length === 0) return null;
+export function effectiveScopes(tokenScopes: string[], role: string): string[] {
+	if (tokenScopes.some((s) => s.startsWith("mcp:"))) return tokenScopes;
+	return role === "admin" ? ["mcp:admin"] : ["mcp:write"];
+}
+
+/**
+ * The per-tool scope guard. Callers pass effectiveScopes(), so a
+ * token with no mcp:* scope at all is refused here too — the guard
+ * fails closed rather than passing unscoped tokens.
+ */
+export function scopeError(tool: string, scopes: string[], role?: string): string | null {
 	const needed = TOOL_SCOPES[tool];
 	if (!needed) return `Unknown tool ${tool}.`;
+	const mcpScopes = scopes.filter((s) => s.startsWith("mcp:"));
 	// mcp:admin implies write and read; mcp:write implies read.
 	const rank: Record<ToolScope, number> = { "mcp:read": 1, "mcp:write": 2, "mcp:admin": 3 };
-	const held = Math.max(...mcpScopes.map((s) => rank[s as ToolScope] ?? 0));
+	const held = mcpScopes.length
+		? Math.max(...mcpScopes.map((s) => rank[s as ToolScope] ?? 0))
+		: 0;
 	if (held < rank[needed]) {
-		return `403 Forbidden: ${tool} needs the ${needed} scope; your token does not carry it.`;
+		const adminNote = needed === "mcp:admin" ? " (admin-only)" : "";
+		const roleNote = role ? `; your role in this company is "${role}"` : "";
+		return `403 Forbidden: ${tool} needs the ${needed} scope${adminNote}${roleNote}; your token does not carry it.`;
 	}
 	return null;
 }
@@ -128,11 +150,41 @@ export function scopeError(tool: string, scopes: string[]): string | null {
 export interface ConfirmationPayload {
 	tool: string;
 	argsHash: string;
+	/** Single-use nonce: consumed on first successful verify. */
+	nonce: string;
+}
+
+/**
+ * Canonical JSON for hashing: object keys sorted at EVERY depth,
+ * arrays in order. (JSON.stringify with a key-array replacer is
+ * NOT canonical for nested objects — the replacer filters keys at
+ * every depth, silently dropping nested fields from the hash.)
+ * Values JSON cannot represent faithfully (undefined, functions,
+ * symbols, bigint, NaN/Infinity) are rejected instead of being
+ * silently dropped or turned into null.
+ */
+export function canonicalJson(value: unknown): string {
+	if (value === null) return "null";
+	if (typeof value === "string" || typeof value === "boolean") return JSON.stringify(value);
+	if (typeof value === "number") {
+		if (!Number.isFinite(value)) throw new Error("Confirmation arguments must be finite numbers.");
+		return JSON.stringify(value);
+	}
+	if (Array.isArray(value)) return `[${value.map(canonicalJson).join(",")}]`;
+	if (typeof value === "object") {
+		const entries = Object.entries(value as Record<string, unknown>).sort(([a], [b]) =>
+			a < b ? -1 : a > b ? 1 : 0,
+		);
+		return `{${entries
+			.map(([key, v]) => `${JSON.stringify(key)}:${canonicalJson(v)}`)
+			.join(",")}}`;
+	}
+	throw new Error("Confirmation arguments must be plain JSON values.");
 }
 
 /** SHA-256 hex of the canonical arguments JSON. */
 export async function argsHash(args: Record<string, unknown>): Promise<string> {
-	const canonical = JSON.stringify(args, Object.keys(args).sort());
+	const canonical = canonicalJson(args);
 	const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(canonical));
 	return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
@@ -142,8 +194,8 @@ export async function argsHash(args: Record<string, unknown>): Promise<string> {
  * minted for one admin cannot be replayed by another user or
  * another company; payload = tool + hash of the exact arguments,
  * so changing the target email invalidates it. Five-minute expiry.
- * The key is a Wrangler secret (CONFIRMATION_SECRET, falling back
- * to BETTER_AUTH_SECRET so existing deploys keep working).
+ * The key is the CONFIRMATION_SECRET Wrangler secret, required
+ * explicitly (no fallback to another secret, no committed value).
  */
 export function confirmationCodec(
 	key: string,
@@ -165,7 +217,7 @@ export async function mintConfirmation(
 	// The SDK requires the handler ctx when bind is configured; our
 	// bind closure ignores it and uses the verified identity.
 	return codec.mint(
-		{ tool: binding.tool, argsHash: await argsHash(args) },
+		{ tool: binding.tool, argsHash: await argsHash(args), nonce: crypto.randomUUID() },
 		{} as Parameters<typeof codec.mint>[1],
 	);
 }
@@ -180,6 +232,7 @@ export async function confirmationError(
 	binding: { orgId: string; userId: string; tool: string },
 	args: Record<string, unknown>,
 	token: string | undefined,
+	consumeNonce?: (nonce: string) => Promise<boolean>,
 ): Promise<string | null> {
 	if (!token) {
 		return "This destructive action needs confirmation first: call again with the confirmationToken from the first call and the confirmation word.";
@@ -192,6 +245,14 @@ export async function confirmationError(
 		);
 		if (payload.tool !== binding.tool || payload.argsHash !== (await argsHash(args))) {
 			return "The confirmation does not match this action (it may have been changed). Start again without a token to get a fresh confirmation.";
+		}
+		// Single-use: the nonce is consumed atomically (UserState
+		// Durable Object) on first successful verify, so the same
+		// token cannot be replayed inside its five-minute window.
+		if (consumeNonce) {
+			if (!payload.nonce || !(await consumeNonce(payload.nonce))) {
+				return "This confirmation has already been used. Start again without a token to get a fresh confirmation.";
+			}
 		}
 		return null;
 	} catch {
@@ -221,10 +282,12 @@ export function maskEmail(email: string): string {
 }
 
 /**
- * Record one consequential tool call. Best-effort by design: an
- * audit failure must never break the tool the user asked for, but
- * the row is written inside the caller's tenant scope (RLS) with
- * no secrets and no full personal data.
+ * Record one consequential tool call. The row is written inside
+ * the caller's tenant scope (RLS) with no secrets and no full
+ * personal data. A failure is SURFACED — structured error log
+ * (tool/org/user/result only) and a false return — never silently
+ * swallowed; it still does not break the tool the user asked for,
+ * because the action may already have happened.
  */
 export async function auditLog(
 	exec: QueryExecutor,
@@ -235,7 +298,7 @@ export async function auditLog(
 		result: "ok" | "refused" | "error";
 		detail?: string;
 	},
-): Promise<void> {
+): Promise<boolean> {
 	try {
 		await forTenant(exec, entry.orgId, async (tx) => {
 			await tx.query(
@@ -244,7 +307,18 @@ export async function auditLog(
 				[entry.orgId, entry.userId, entry.tool, entry.result, entry.detail ?? null],
 			);
 		});
-	} catch {
-		// Audit is evidence, not a gate.
+		return true;
+	} catch (error) {
+		console.error(
+			JSON.stringify({
+				event: "audit_log_failed",
+				tool: entry.tool,
+				orgId: entry.orgId,
+				userId: entry.userId,
+				result: entry.result,
+				errorType: error instanceof Error ? error.name : "unknown",
+			}),
+		);
+		return false;
 	}
 }

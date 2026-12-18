@@ -54,7 +54,10 @@ import { fetchClientMetadataResource } from "./cimd-fetch";
  * - A claims contribution (`extensions`) adds an `org_id` claim to
  *   every access token at issuance time: the company the user chose
  *   when they connected — their session's active organization, or
- *   their personal company when none was chosen. Because the claim is
+ *   their only company when none was chosen. With several companies
+ *   and none chosen, NO org_id claim is issued (fail closed): picking
+ *   an arbitrary membership would silently speak for a company the
+ *   user never chose, so they must reconnect and choose one. Because the claim is
  *   inside the signed token, the MCP route can trust it: the company
  *   always comes from the VERIFIED TOKEN, never from a tool argument.
  *   Roles are deliberately NOT put in the token — they can change, so
@@ -74,6 +77,24 @@ export interface AuthConfig {
 /** The canonical MCP resource identifier for this Worker. */
 export function mcpResource(baseURL: string): string {
 	return `${baseURL.replace(/\/$/, "")}/mcp`;
+}
+
+/**
+ * Fail closed on a missing auth secret: there is deliberately NO
+ * committed fallback value. Production sets BETTER_AUTH_SECRET with
+ * `wrangler secret put`, local dev in the git-ignored .dev.vars, and
+ * the offline test suite injects a test-only value through
+ * vitest.config.ts — anywhere else, auth refuses to run rather than
+ * signing with a value anyone can read in git.
+ */
+export function requireAuthSecret(secret: string | undefined): string {
+	if (!secret || secret.trim() === "") {
+		throw new Error(
+			"BETTER_AUTH_SECRET is not set. Set it with `wrangler secret put BETTER_AUTH_SECRET` " +
+				"(or in the git-ignored .dev.vars for local development) — the server refuses to run auth without it.",
+		);
+	}
+	return secret;
 }
 
 export function createAuth(config: AuthConfig) {
@@ -155,8 +176,12 @@ export function createAuth(config: AuthConfig) {
 										.select({ organizationId: schema.member.organizationId })
 										.from(schema.member)
 										.where(eq(schema.member.userId, user.id))
-										.limit(1);
-									organizationId = memberships[0]?.organizationId;
+										.limit(2);
+									// Only an unambiguous single membership may stand
+									// in for a choice; several companies and no choice
+									// means no org_id claim at all (fail closed).
+									organizationId =
+										memberships.length === 1 ? memberships[0]?.organizationId : undefined;
 								}
 								return organizationId ? { org_id: organizationId } : {};
 							},

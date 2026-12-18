@@ -56,5 +56,16 @@ describe("step 19 dashboard (generative UI, approved parts)", () => {
 		const d = buildDashboard("overview", { month: empty, customer: empty, product: empty });
 		expect(d.blocks.length).toBeGreaterThan(0);
 		expect(forecastNextMonths(empty)).toEqual([]);
+		// And it says so plainly instead of bare zeroed headings.
+		expect(d.note).toContain("No sales data yet");
+		expect(d.period).toBe("all time");
+	});
+
+	it("the note states the period covered, so all-time is never sold as a quarter", () => {
+		const d = buildDashboard("monthly_trend", data, { periodLabel: "the last 3 months" });
+		expect(d.period).toBe("the last 3 months");
+		expect(d.note).toContain("the last 3 months");
+		const allTime = buildDashboard("overview", data);
+		expect(allTime.note).toContain("all time");
 	});
 });

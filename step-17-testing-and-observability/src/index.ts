@@ -30,7 +30,7 @@ import {
 	type QuestionName,
 	type QueryExecutor,
 } from "./db/queries";
-import { neonExecutor } from "./db/neon";
+import { routesFromEnv } from "./db/routes";
 import {
 	adminOnlyError,
 	isAdmin,
@@ -92,9 +92,11 @@ import {
 	EVENT_NAMES,
 	EventMessageSchema,
 	listMySubscriptions,
+	listEventsAfter,
 	listRecentEvents,
 	processEventMessage,
 	publishEvents,
+	relayUnpublishedEvents,
 	subscribeToEvents,
 	unsubscribeFromEvents,
 	type EventMessage,
@@ -104,13 +106,15 @@ import {
 	TOOL_SCOPES,
 	auditLog,
 	confirmationError,
+	effectiveScopes,
 	maskEmail,
 	mintConfirmation,
 	scopeError,
 	tokenClaimsError,
 	untrustedTextNote,
 } from "./security";
-import { memberRole } from "./tenant";
+import { isTenantTier, memberRole } from "./tenant";
+import { requireSecret } from "./secrets";
 
 /** Re-exported so Wrangler/Miniflare finds the class from this module. */
 export { UserState } from "./user-state";
@@ -262,8 +266,8 @@ type StepEnv = Env & {
 	SALES_REPORT_WORKFLOW?: Workflow<ReportParams>;
 };
 
-/** Fallback used ONLY for local development and the offline test suite. */
-const LOCAL_DEV_ONLY_SECRET = "<MASKED_SECRET_002>";
+// No committed fallback secret: requireSecret() fails closed
+// when BETTER_AUTH_SECRET / CONFIRMATION_SECRET are unset.
 
 function baseURL(request: Request): string {
 	const configured = (env as StepEnv).BETTER_AUTH_URL;
@@ -274,24 +278,26 @@ function getAuth(request: Request): Auth {
 	return createAuth({
 		db: env.AUTH_DB,
 		baseURL: baseURL(request),
-		secret: (env as StepEnv).BETTER_AUTH_SECRET ?? LOCAL_DEV_ONLY_SECRET,
+		secret: requireSecret((env as StepEnv).BETTER_AUTH_SECRET, "BETTER_AUTH_SECRET"),
 	});
 }
 
 async function resolveIdentity(claims: Record<string, unknown>): Promise<Identity | null> {
 	const ctx = await resolveTenantContext(env.AUTH_DB, claims);
 	if (!ctx) return null;
-	const scopes =
+	const tokenScopes =
 		typeof claims.scope === "string" ? claims.scope.split(" ").filter(Boolean) : [];
-	return { ...ctx, scopes };
+	// Enforce scopes on every call: token mcp:* scopes when present,
+	// otherwise a ceiling from the live role (see security.ts).
+	return { ...ctx, scopes: effectiveScopes(tokenScopes, ctx.role) };
 }
 
 /** Step 16: the HMAC key sealing destructive-action confirmations. */
 function confirmationKey(): string {
-	const secret =
-		(env as StepEnv).CONFIRMATION_SECRET ??
-		(env as StepEnv).BETTER_AUTH_SECRET ??
-		LOCAL_DEV_ONLY_SECRET;
+	const secret = requireSecret(
+		(env as StepEnv).CONFIRMATION_SECRET,
+		"CONFIRMATION_SECRET",
+	);
 	// The codec requires a 32+ byte HMAC key; derive one from the
 	// configured secret so a shorter local secret still works.
 	return secret.length >= 32 ? secret : `stockroom-confirmation:${secret}:${secret}`;
@@ -311,12 +317,7 @@ function confirmationKey(): string {
  * answered.
  */
 function getRoutes(): TenantRoutes {
-	const shared = (env as StepEnv).HYPERDRIVE;
-	const dedicated = (env as StepEnv).HYPERDRIVE_DEDICATED;
-	return {
-		shared: shared?.connectionString ? neonExecutor(shared.connectionString) : null,
-		dedicated: dedicated?.connectionString ? neonExecutor(dedicated.connectionString) : null,
-	};
+	return routesFromEnv(env as StepEnv);
 }
 
 /** The settings cache (Workers KV), or null when the binding is absent. */
@@ -330,10 +331,18 @@ const DATABASE_NOT_CONFIGURED =
 
 /**
  * Step 17: one structured JSON log line per tool call (Workers
- * Logs). Tool, company, user, duration and result only — never
- * arguments, secrets, or personal data beyond ids.
+ * Logs), wired into the registration wrapper below so EVERY call
+ * logs — ok, error, scope-denied and threw. Tool, company, user,
+ * duration, result and error TYPE only — never arguments,
+ * secrets, error messages, or personal data beyond ids.
  */
-function logToolCall(tool: string, identity: Identity, started: number, result: string): void {
+function logToolCall(
+	tool: string,
+	identity: Identity,
+	started: number,
+	result: string,
+	errorType?: string,
+): void {
 	console.log(
 		JSON.stringify({
 			event: "tool_call",
@@ -342,6 +351,7 @@ function logToolCall(tool: string, identity: Identity, started: number, result: 
 			userId: identity.userId,
 			durationMs: Math.round(performance.now() - started),
 			result,
+			...(errorType ? { errorType } : {}),
 		}),
 	);
 }
@@ -996,28 +1006,59 @@ function createServer(identity: Identity): McpServer {
 
 	// Step 16: one wrapper around every tool registration, so no
 	// tool can forget the guards: (1) the per-tool scope check
-	// (403 when the token carries mcp:* scopes without the needed
-	// one), (2) an audit-log row for every write/admin tool call
-	// (who, tool, result — never secrets or full personal data).
+	// (403 without the needed scope — token mcp:* scopes, or the
+	// role-derived ceiling for OIDC-only clients), (2) an audit-log
+	// row for every write/admin tool call, denied and thrown ones
+	// included (who, tool, result — never secrets or full personal
+	// data).
+	// Step 17: (3) one structured logToolCall line per call —
+	// ok, error, scope-denied and threw alike.
 	const rawRegisterTool = server.registerTool.bind(server);
 	// eslint-disable-next-line @typescript-eslint/no-explicit-any
 	(server as any).registerTool = (name: string, config: unknown, handler: (...a: any[]) => Promise<any>) =>
 		rawRegisterTool(name, config as never, (async (...args: unknown[]) => {
-			const denied = scopeError(name, identity.scopes);
-			if (denied) return toolError(denied);
-			const result = await handler(...args);
-			if (TOOL_SCOPES[name] && TOOL_SCOPES[name] !== "mcp:read") {
+			const started = performance.now();
+			// Audit every consequential (write/admin) call — including
+			// scope-denied and thrown ones. When no database executor
+			// is configured the audit gap itself is logged, not silent.
+			const audit = async (result: "ok" | "refused" | "error") => {
+				if (!TOOL_SCOPES[name] || TOOL_SCOPES[name] === "mcp:read") return;
 				const exec = routeExecutor(identity, getRoutes());
-				if (exec) {
-					await auditLog(exec, {
-						orgId: identity.orgId,
-						userId: identity.userId,
-						tool: name,
-						result: result?.isError ? "refused" : "ok",
-					});
+				if (!exec) {
+					console.error(
+						JSON.stringify({
+							event: "audit_log_unavailable",
+							tool: name,
+							orgId: identity.orgId,
+							userId: identity.userId,
+							result,
+						}),
+					);
+					return;
 				}
+				await auditLog(exec, {
+					orgId: identity.orgId,
+					userId: identity.userId,
+					tool: name,
+					result,
+				});
+			};
+			const denied = scopeError(name, identity.scopes, identity.role);
+			if (denied) {
+				await audit("refused");
+				logToolCall(name, identity, started, "error", "ScopeDenied");
+				return toolError(denied);
 			}
-			return result;
+			try {
+				const result = await handler(...args);
+				await audit(result?.isError ? "refused" : "ok");
+				logToolCall(name, identity, started, result?.isError ? "error" : "ok");
+				return result;
+			} catch (error) {
+				await audit("error");
+				logToolCall(name, identity, started, "threw", error instanceof Error ? error.name : "unknown");
+				throw error;
+			}
 		}) as never);
 
 	// Step 10: Skills over MCP. The extension (SDK v2's
@@ -1188,7 +1229,7 @@ function createServer(identity: Identity): McpServer {
 			_meta: { ui: { resourceUri: ORDERS_TABLE_URI } },
 		},
 		async ({ fromDate, toDate, customerId, productId, limit, cursor }) => {
-			const denied = scopeError("list_orders", identity.scopes);
+			const denied = scopeError("list_orders", identity.scopes, identity.role);
 			if (denied) return toolError(denied);
 			const result = await withExecutor(identity, (exec) =>
 				listOrders(exec, identity.orgId, {
@@ -1260,7 +1301,7 @@ function createServer(identity: Identity): McpServer {
 			_meta: { ui: { resourceUri: ORDER_FORM_URI } },
 		},
 		async ({ customerId, orderDate, items }) => {
-			const denied = scopeError("create_order", identity.scopes);
+			const denied = scopeError("create_order", identity.scopes, identity.role);
 			if (denied) return toolError(denied);
 			const limited = await checkWriteRateLimit(identity);
 			if (limited) return toolError(limited);
@@ -1341,20 +1382,14 @@ function createServer(identity: Identity): McpServer {
 			)
 				.bind(identity.userId)
 				.all<{ companyId: string; name: string; role: string; tier: string }>()
-				.catch(async () => {
-					// Local D1 without migration 0001 applied yet: the tier
-					// column is absent, and every company is shared-tier.
-					const fallback = await env.AUTH_DB.prepare(
-						"SELECT organization.id AS companyId, organization.name AS name, member.role AS role " +
-							"FROM member JOIN organization ON organization.id = member.organization_id " +
-							"WHERE member.user_id = ? ORDER BY member.created_at ASC",
-					)
-						.bind(identity.userId)
-						.all<{ companyId: string; name: string; role: string }>();
-					return {
-						results: fallback.results.map((row) => ({ ...row, tier: "shared" })),
-					};
-				});
+				.catch(() => null);
+			if (!result || result.results.some((row) => !isTenantTier(row.tier))) {
+				// Fail closed: never label a company "shared" by guessing
+				// its tier (migration 0001 missing / unknown tier value).
+				return toolError(
+					"Company tier information is unavailable on this server (the tenant-tier migration may not be applied), so companies cannot be listed safely. Ask the server operator to apply the D1 migrations and redeploy.",
+				);
+			}
 			const companies = result.results.map((row) => ({
 				...row,
 				active: row.companyId === identity.orgId,
@@ -1585,8 +1620,16 @@ function createServer(identity: Identity): McpServer {
 			if (confirmationWord !== "REMOVE") {
 				return toolError("Type REMOVE exactly as the confirmation word to remove this member, or start again without a token.");
 			}
+			const nonceStore = getDraftStore(identity);
+			if (!nonceStore?.consumeConfirmationNonce) {
+				return toolError(USER_STATE_NOT_CONFIGURED);
+			}
 			const confirmError = await confirmationError(
-				confirmationKey(), binding, { email: normalizedEmail }, confirmationToken,
+				confirmationKey(),
+				binding,
+				{ email: normalizedEmail },
+				confirmationToken,
+				(nonce) => nonceStore.consumeConfirmationNonce!(nonce),
 			);
 			if (confirmError) return toolError(confirmError);
 			await env.AUTH_DB.prepare("DELETE FROM member WHERE id = ?").bind(target.membershipId).run();
@@ -2376,14 +2419,14 @@ function createServer(identity: Identity): McpServer {
 		},
 		async ({ name, cursor, limit }) => {
 			const result = await withExecutor(identity, (exec) =>
-				listRecentEvents(exec, identity.orgId, {
+				listEventsAfter(exec, identity.orgId, {
 					limit: limit ?? 20,
 					name,
 					afterEventId: cursor ?? undefined,
 				}),
 			);
 			if (!result.ok) throw new Error(result.message);
-			const occurrences = [...result.value].reverse().map((event) => ({
+			const occurrences = result.value.events.map((event) => ({
 				eventId: event.eventId,
 				name: event.name,
 				timestamp: event.createdAt,
@@ -2394,7 +2437,7 @@ function createServer(identity: Identity): McpServer {
 				resultType: "complete" as const,
 				events: occurrences,
 				cursor: occurrences.length > 0 ? occurrences[occurrences.length - 1]!.cursor : (cursor ?? null),
-				truncated: false,
+				truncated: result.value.truncated,
 				pollIntervalMs: 15000,
 			};
 		},
@@ -2531,11 +2574,21 @@ export default {
 		const isDeadLetter = batch.queue.endsWith("-dlq");
 		// Step 15: the events queue fans outbox events out to the
 		// envelope company's subscribers (webhook + delivery ledger).
-		// Its dead-letter queue needs no work: the outbox row stays
-		// readable through list_recent_events either way.
+		// A dead-lettered event is logged structured (ids only) and
+		// acked: its outbox row stays unpublished, so the scheduled
+		// relay re-publishes it and list_recent_events shows it
+		// either way — it is never silently dropped.
 		if (batch.queue.includes("-events")) {
 			for (const message of batch.messages) {
 				if (isDeadLetter) {
+					const parsedDlq = EventMessageSchema.safeParse(message.body);
+					console.error(
+						JSON.stringify({
+							event: "event_dead_lettered",
+							orgId: parsedDlq.success ? parsedDlq.data.envelope.orgId : null,
+							eventId: parsedDlq.success ? parsedDlq.data.eventId : null,
+						}),
+					);
 					message.ack();
 					continue;
 				}
@@ -2555,7 +2608,7 @@ export default {
 					continue;
 				}
 				try {
-					await processEventMessage(exec, body, {
+					const fanout = await processEventMessage(exec, body, {
 						checkMembership: (orgId, userId) => isStillMember(env.AUTH_DB, orgId, userId),
 						recordInUserState: async (orgId, userId, event) => {
 							const namespace = env.USER_STATE;
@@ -2567,7 +2620,13 @@ export default {
 							await stub.recordDeliveredEvent(event.eventId, event.name);
 						},
 					});
-					message.ack();
+					if (fanout.retryNeeded) {
+						// A webhook POST failed and has no ledger row yet:
+						// redeliver so it is POSTed again (successes dedupe).
+						message.retry();
+					} else {
+						message.ack();
+					}
 				} catch (error) {
 					console.error("Event fan-out failed; will retry:", error instanceof Error ? error.message : String(error));
 					message.retry();
@@ -2612,6 +2671,64 @@ export default {
 			} catch (error) {
 				console.error("Import batch failed; will retry:", error instanceof Error ? error.message : String(error));
 				message.retry();
+			}
+		}
+	},
+
+	/**
+	 * Scheduled outbox relay (cron trigger in wrangler.jsonc):
+	 * re-publish unpublished events for every company, so a failed
+	 * queue publish or a dead-lettered fan-out is recovered instead
+	 * of stranding the event. Companies and tiers come from D1;
+	 * an unknown tier is skipped and logged, never guessed.
+	 */
+	async scheduled(_controller, env, _ctx): Promise<void> {
+		const queue = (env as StepEnv).EVENTS_QUEUE;
+		let orgs: Array<{ id: string; tier: string }> = [];
+		try {
+			const result = await env.AUTH_DB.prepare("SELECT id, tier FROM organization").all<{
+				id: string;
+				tier: string;
+			}>();
+			orgs = result.results;
+		} catch (error) {
+			console.error(
+				JSON.stringify({
+					event: "event_relay_failed",
+					reason: "organization lookup failed",
+					errorType: error instanceof Error ? error.name : "unknown",
+				}),
+			);
+			return;
+		}
+		for (const org of orgs) {
+			if (!isTenantTier(org.tier)) {
+				console.error(
+					JSON.stringify({ event: "event_relay_skipped_unknown_tier", orgId: org.id }),
+				);
+				continue;
+			}
+			const exec = routeExecutor(
+				{ orgId: org.id, userId: "system-relay", role: "member", tier: org.tier, clientId: "" },
+				getRoutes(),
+			);
+			if (!exec) continue;
+			try {
+				const relayed = await relayUnpublishedEvents(exec, queue, {
+					orgId: org.id,
+					tier: org.tier,
+				});
+				if (relayed.found > 0) {
+					console.log(JSON.stringify({ event: "event_relay", orgId: org.id, ...relayed }));
+				}
+			} catch (error) {
+				console.error(
+					JSON.stringify({
+						event: "event_relay_failed",
+						orgId: org.id,
+						errorType: error instanceof Error ? error.name : "unknown",
+					}),
+				);
 			}
 		}
 	},

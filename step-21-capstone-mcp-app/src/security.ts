@@ -111,6 +111,9 @@ export const TOOL_SCOPES: Record<string, ToolScope> = {
 	list_purchase_orders: "mcp:read",
 	receive_delivery: "mcp:write",
 	low_stock_report: "mcp:read",
+	adjust_stock: "mcp:admin",
+	create_supplier: "mcp:admin",
+	create_product: "mcp:admin",
 };
 
 /**

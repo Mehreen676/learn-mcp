@@ -10,14 +10,14 @@
 ![Vitest](https://img.shields.io/badge/Vitest-Workers_Runtime-6E9F18?style=for-the-badge)
 ![Evals](https://img.shields.io/badge/Evals-30_Prompts-6C3483?style=for-the-badge)
 ![CI](https://img.shields.io/badge/CI-GitHub_Actions-2088FF?style=for-the-badge)
-![Tests](https://img.shields.io/badge/Tests-185%2F185_Passed-2ECC71?style=for-the-badge)
+![Tests](https://img.shields.io/badge/Tests-200%2F200_Passed-2ECC71?style=for-the-badge)
 
 ## What I built
 
 Step 16's server as its own Worker `learn-mcp-step-17`, with the
 proof and visibility layer:
 
-- **Tests**: 185 passing (179 inherited + 6 new), Vitest in the
+- **Tests**: 200 passing, Vitest in the
   Workers runtime with real D1/KV/DO bindings, PGlite for the
   database layer, cross-tenant isolation suite included. What
   each layer catches: unit tests catch broken logic, Workers
@@ -28,21 +28,28 @@ proof and visibility layer:
   prompts with expected tool/widget; `npm run evals` runs the
   choice-only automated pass through the Claude API (needs a paid
   Anthropic API key — not run yet, recorded honestly in
-  `evals/RESULTS.md`); manual pass table for claude.ai + ChatGPT
-  in the same file, plus the tool-overlap review.
+  `evals/RESULTS.md`); the manual pass table for claude.ai +
+  ChatGPT in the same file is still TODO (0/30 recorded — the
+  no-credits fallback is not yet satisfied), plus the tool-overlap
+  review. The runner exits non-zero on missing credentials, API
+  errors, or a below-threshold pass — it never silently succeeds.
 - **Observability**: one structured JSON log line per tool call
   (tool, org, user, duration, result — never arguments/secrets),
   Workers Logs + traces enabled in `wrangler.jsonc`,
   `OBSERVABILITY.md` explains where to look when something breaks.
 - **Architecture boundaries**: `ARCHITECTURE.md` lists six rules
-  (only db/neon.ts sets the tenant, only src/db imports the
-  driver, tenant keys built only in tenant.ts, no orgId/userId
-  tool inputs, secrets read only in index/auth, widgets import no
+  (only db/queries.ts sets `app.tenant_id`, only src/db imports
+  the `pg` driver, tenant keys built only in tenant.ts, no
+  orgId/userId tool inputs, secrets read only in index/auth and
+  Hyperdrive `connectionString` only in src/db, widgets import no
   server modules); `scripts/check-architecture.sh` enforces them
   and fails on missing folders.
-- **CI**: `.github/workflows/step-17-ci.yml` runs the architecture
-  check, typecheck and tests on every push (copy to repo root
-  `.github/workflows/` so GitHub runs it).
+- **CI**: repo-root `.github/workflows/step-17-ci.yml` runs the
+  architecture check, typecheck and tests on every push/PR
+  touching this step. (The copy that used to sit inside this
+  folder never ran — GitHub only runs root workflows — and was
+  removed to avoid drift. Evals are not in CI: they need a paid
+  API key + staging token that are not repo secrets yet.)
 
 ## Architecture check — deliberate violation proof
 
@@ -50,15 +57,18 @@ I added a direct database-driver import to a tool file on purpose,
 ran the check, and it failed as required (then I undid the edit):
 
 ```
-FAIL [only src/db imports the driver] src/index.ts:2709:import { neon } from "@neondatabase/serverless"; // DELIBERATE VIOLATION TEST
+FAIL [only src/db imports the driver (pg / @neondatabase)] src/index.ts:…:const _violation = () => import("pg");
 Architecture check FAILED — see ARCHITECTURE.md
 ```
+(The real driver is `pg`; an earlier version of this proof used
+`@neondatabase/serverless`, which this server does not use, and
+the check guarded the wrong names — both fixed.)
 
 After undoing: `Architecture check passed (6 rules).`
 
 ## Roman Urdu me samajh
 
-Ab server ke paas saboot hai ke wo sahi kaam karta hai: 185 tests,
+Ab server ke paas saboot hai ke wo sahi kaam karta hai: 200 tests,
 30 eval sawal jo check karte hain ke model sahi tool chunta hai,
 aur har tool call ka record log me. Architecture ke usool likhe hue
 hain aur ek script har change ko check karti hai — agar koi galti
@@ -74,7 +84,8 @@ se boundary cross kare to CI wahin rok deta hai.
   `learn-mcp-step-17-events` + `-dlq`.
 - Workflow `learn-mcp-step-17-sales-report`.
 - Secrets: `BETTER_AUTH_SECRET`, `CONFIRMATION_SECRET`.
-- Copy `.github/workflows/step-17-ci.yml` to repo root for CI.
+- CI workflow is at repo root `.github/workflows/step-17-ci.yml`
+  (push this commit so GitHub runs it; screenshot the green run).
 - Manual eval pass in claude.ai + ChatGPT, fill `evals/RESULTS.md`.
 
 ## Update — 12 Dec 2026

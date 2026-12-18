@@ -146,6 +146,10 @@ export async function updateCompanySettings(
 	});
 	if (cache) {
 		await cache.delete(tenantKey(ctx, "settings"));
+		// The cached playbook bundle embeds these settings, so it
+		// must go too — otherwise the served company-playbook skill
+		// keeps showing the old currency/threshold (step 10).
+		await cache.delete(tenantKey(ctx, "playbook"));
 	}
 	return next;
 }

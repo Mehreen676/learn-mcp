@@ -1,6 +1,7 @@
 import { env, exports } from "cloudflare:workers";
 import { beforeAll, describe, expect, it } from "vitest";
 import { fetchClientMetadataResource } from "../src/cimd-fetch";
+import { requireAuthSecret } from "../src/auth";
 import migrationSql from "../migrations/0000_auth_schema.sql?raw";
 import tierMigrationSql from "../migrations/0001_tenant_tier.sql?raw";
 
@@ -568,5 +569,14 @@ describe("CIMD metadata fetch transport", () => {
 		await expect(fetchClientMetadataResource("http://client.example/client.json")).rejects.toThrow("HTTPS");
 		await expect(fetchClientMetadataResource("https://127.0.0.1/client.json")).rejects.toThrow("special-use");
 		await expect(fetchClientMetadataResource("https://localhost/client.json")).rejects.toThrow("special-use");
+	});
+});
+
+describe("auth secret fails closed", () => {
+	it("refuses to run auth when BETTER_AUTH_SECRET is missing or blank", () => {
+		expect(() => requireAuthSecret(undefined)).toThrow(/BETTER_AUTH_SECRET is not set/);
+		expect(() => requireAuthSecret("")).toThrow(/BETTER_AUTH_SECRET is not set/);
+		expect(() => requireAuthSecret("   ")).toThrow(/BETTER_AUTH_SECRET is not set/);
+		expect(requireAuthSecret("a-real-secret-value")).toBe("a-real-secret-value");
 	});
 });

@@ -2,6 +2,7 @@ import { env, exports } from "cloudflare:workers";
 import { beforeAll, describe, expect, it } from "vitest";
 import migrationSql from "../../migrations/0000_auth_schema.sql?raw";
 import tierMigrationSql from "../../migrations/0001_tenant_tier.sql?raw";
+import { resolveTenantContext } from "../../src/tenant";
 
 /**
  * The cross-tenant suite, Workers half (step 07): the attempts that
@@ -364,5 +365,48 @@ describe("settings cache behaviour (real KV binding)", () => {
 		expect(JSON.parse(b!)).toEqual({ currency: "EUR" });
 		// There is no un-prefixed "settings" key to collide on.
 		expect(await env.SETTINGS_KV.get("settings")).toBeNull();
+	});
+});
+
+describe("tier lookup fails closed", () => {
+	// A minimal D1 stub: membership resolves, the tier query behaves
+	// as each case needs. resolveTenantContext must refuse (null)
+	// rather than defaulting an unknown tier to "shared".
+	function stubDb(tierResult: () => Promise<{ tier: string } | null>): D1Database {
+		return {
+			prepare(sql: string) {
+				return {
+					bind() {
+						return {
+							first: () =>
+								sql.includes("FROM member")
+									? Promise.resolve({ role: "admin" })
+									: tierResult(),
+						};
+					},
+				};
+			},
+		} as unknown as D1Database;
+	}
+	const claims = { sub: "user-1", org_id: "org-1", client_id: "test" };
+
+	it("refuses when the tier query throws", async () => {
+		const db = stubDb(() => Promise.reject(new Error("no such column: tier")));
+		expect(await resolveTenantContext(db, claims)).toBeNull();
+	});
+
+	it("refuses when the organization row is missing or the tier is unknown", async () => {
+		expect(await resolveTenantContext(stubDb(() => Promise.resolve(null)), claims)).toBeNull();
+		expect(
+			await resolveTenantContext(stubDb(() => Promise.resolve({ tier: "gold" })), claims),
+		).toBeNull();
+	});
+
+	it("still resolves a known enterprise tier", async () => {
+		const ctx = await resolveTenantContext(
+			stubDb(() => Promise.resolve({ tier: "enterprise" })),
+			claims,
+		);
+		expect(ctx?.tier).toBe("enterprise");
 	});
 });

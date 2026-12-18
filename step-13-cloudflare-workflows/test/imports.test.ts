@@ -9,6 +9,7 @@ import {
 	chunkImportRows,
 	createImport,
 	getImportStatus,
+	markImportQueueingFailed,
 	parseImportCsv,
 	processDeadLetterBatch,
 	processImportBatch,
@@ -204,5 +205,32 @@ describe("tenant isolation", () => {
 		const status = await getImportStatus(exec, ORG_A, importId);
 		expect(status.rowsDone).toBe(0);
 		expect(status.rowsPending).toBe(1);
+	});
+});
+
+describe("queueing failure compensation", () => {
+	it("marks the import refused with every row failed, and a late batch writes nothing", async () => {
+		const csv = `order_date,customer_id,product_id,quantity\n2026-08-01,${customerId},${productId},1`;
+		const importId = await createImport(exec, ORG_A, USER, 1);
+		await markImportQueueingFailed(
+			exec,
+			ORG_A,
+			importId,
+			parseImportCsv(csv),
+			"Refused: the import could not be queued, so no rows were written. Try the import again.",
+		);
+		const status = await getImportStatus(exec, ORG_A, importId);
+		expect(status.status).toBe("refused");
+		expect(status.rowsFailed).toBe(1);
+		expect(status.rowsPending).toBe(0);
+		// A batch that somehow was queued finds its row already
+		// recorded and creates no order.
+		const late = await processImportBatch(exec, message(importId, csv), member);
+		expect(late.rowsDone).toBe(0);
+		const orders = await exec.query<{ n: number }>(
+			"SELECT COUNT(*)::int AS n FROM orders WHERE org_id = $1 AND order_id = $2",
+			[ORG_A, `imp-${importId}-1`],
+		);
+		expect(orders[0]!.n).toBe(0);
 	});
 });

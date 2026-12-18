@@ -1,6 +1,8 @@
 import { env, exports } from "cloudflare:workers";
 import { beforeAll, describe, expect, it } from "vitest";
 import { fetchClientMetadataResource } from "../src/cimd-fetch";
+import { requireBetterAuthSecret } from "../src/auth-secret";
+import { defaultOrganizationId } from "../src/auth";
 import migrationSql from "../migrations/0000_auth_schema.sql?raw";
 import tierMigrationSql from "../migrations/0001_tenant_tier.sql?raw";
 
@@ -387,5 +389,40 @@ describe("CIMD metadata fetch transport", () => {
 		await expect(fetchClientMetadataResource("http://client.example/client.json")).rejects.toThrow("HTTPS");
 		await expect(fetchClientMetadataResource("https://127.0.0.1/client.json")).rejects.toThrow("special-use");
 		await expect(fetchClientMetadataResource("https://localhost/client.json")).rejects.toThrow("special-use");
+	});
+});
+
+describe("fail-closed auth secret and deterministic default company", () => {
+	it("refuses to run auth when BETTER_AUTH_SECRET is missing or blank", () => {
+		// No committed fallback: a missing binding must fail loudly,
+		// never silently sign tokens with a publicly known value.
+		expect(() => requireBetterAuthSecret(undefined)).toThrow("BETTER_AUTH_SECRET is not set");
+		expect(() => requireBetterAuthSecret("")).toThrow("BETTER_AUTH_SECRET is not set");
+		expect(() => requireBetterAuthSecret("   ")).toThrow("BETTER_AUTH_SECRET is not set");
+		expect(requireBetterAuthSecret("a-real-secret-value")).toBe("a-real-secret-value");
+	});
+
+	it("picks the earliest membership as the default company, deterministically", async () => {
+		// Two memberships inserted newest-first: the default must be
+		// the earliest-joined company (the personal company created at
+		// sign-up), not whichever row an unordered limit(1) returns.
+		const now = Date.now();
+		const userId = `user-default-org-${crypto.randomUUID()}`;
+		await env.AUTH_DB.batch([
+			env.AUTH_DB.prepare(
+				"INSERT INTO user (id, name, email, email_verified, created_at, updated_at) VALUES (?, ?, ?, 1, ?, ?)",
+			).bind(userId, "Default Org Tester", `${userId}@example.com`, now, now),
+			env.AUTH_DB.prepare("INSERT INTO organization (id, name, slug, created_at) VALUES (?, ?, ?, ?)").bind(
+				"org-joined-later", "Joined Later", `joined-later-${userId}`, now),
+			env.AUTH_DB.prepare("INSERT INTO organization (id, name, slug, created_at) VALUES (?, ?, ?, ?)").bind(
+				"org-joined-first", "Joined First", `joined-first-${userId}`, now),
+			env.AUTH_DB.prepare(
+				"INSERT INTO member (id, organization_id, user_id, role, created_at) VALUES (?, ?, ?, ?, ?)",
+			).bind(`member-later-${userId}`, "org-joined-later", userId, "member", now + 60_000),
+			env.AUTH_DB.prepare(
+				"INSERT INTO member (id, organization_id, user_id, role, created_at) VALUES (?, ?, ?, ?, ?)",
+			).bind(`member-first-${userId}`, "org-joined-first", userId, "admin", now),
+		]);
+		expect(await defaultOrganizationId(env.AUTH_DB, userId)).toBe("org-joined-first");
 	});
 });

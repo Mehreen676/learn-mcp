@@ -59,11 +59,34 @@ export function isTenantTier(value: unknown): value is TenantTier {
  * the caller is not (or is no longer) a member of the company the
  * token names — the caller must fail closed.
  *
- * `db` is the AUTH_DB D1 binding (auth data only). The tier column
- * arrives with D1 migration 0001; until that migration is applied
- * locally the lookup falls back to 'shared', which is every existing
- * company's tier anyway.
+ * `db` is the AUTH_DB D1 binding (auth data only). The tier lookup
+ * FAILS CLOSED: a missing organization, a missing tier column
+ * (migration 0001 not applied) or an unrecognised tier value returns
+ * null rather than assuming 'shared' — assuming would route an
+ * enterprise company to the shared database.
  */
+/**
+ * A company's tier read live from the D1 organization record, or null
+ * when it cannot be established (no such organization, tier column
+ * absent, unrecognised value). Callers must fail closed on null —
+ * never assume 'shared'. Background handlers use this to route by the
+ * CURRENT tier instead of trusting a tier stamped into a message.
+ */
+export async function organizationTier(
+	db: D1Database,
+	orgId: string,
+): Promise<TenantTier | null> {
+	try {
+		const org = await db
+			.prepare("SELECT tier FROM organization WHERE id = ?")
+			.bind(orgId)
+			.first<{ tier: string }>();
+		return org && isTenantTier(org.tier) ? org.tier : null;
+	} catch {
+		return null;
+	}
+}
+
 export async function resolveTenantContext(
 	db: D1Database,
 	claims: Record<string, unknown>,
@@ -80,19 +103,11 @@ export async function resolveTenantContext(
 	if (!membership) {
 		return null;
 	}
-	let tier: TenantTier = "shared";
-	try {
-		const org = await db
-			.prepare("SELECT tier FROM organization WHERE id = ?")
-			.bind(orgId)
-			.first<{ tier: string }>();
-		if (org && isTenantTier(org.tier)) {
-			tier = org.tier;
-		}
-	} catch {
-		// The tier column is not there yet (migration 0001 not applied
-		// to this local D1): every company is shared-tier in that
-		// state, which is the fallback above.
+	const tier = await organizationTier(db, orgId);
+	if (!tier) {
+		// Tier cannot be established: fail closed rather than route
+		// this company to a database that may not be its own.
+		return null;
 	}
 	return {
 		orgId,

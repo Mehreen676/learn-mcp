@@ -124,6 +124,8 @@ export interface DraftStore {
 	addToDraft(input: AddToDraftInput): Promise<DraftOrder>;
 	clearDraft(): Promise<void>;
 	checkRateLimit(nowMs?: number): Promise<RateLimitResult>;
+	/** Step 16: single-use confirmation nonce consumption. */
+	consumeConfirmationNonce?(nonce: string): Promise<boolean>;
 }
 
 // --- The submit flow ---------------------------------------------------------

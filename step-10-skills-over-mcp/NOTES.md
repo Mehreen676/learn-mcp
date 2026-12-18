@@ -1,4 +1,4 @@
-**Live MCP URL:** _TODO after deploying to my own Cloudflare account: `https://learn-mcp-step-10.mehreen676.workers.dev/mcp`_
+**Live MCP URL:** https://learn-mcp-step-10.mehreen676.workers.dev/mcp
 
 # Step 10 — Skills over MCP: Know-How That Travels With the Server
 
@@ -215,20 +215,18 @@ And one new tool — the server's sixteenth:
   screenshots come from that check. What is proven locally is the
   complete protocol surface those clients will call.
 
-## Account-side setup (placeholders in the committed files)
+## Account-side setup (done — real ids in the committed files)
 
-- Neon branch for this step: `step-10` (placeholder — create it
-  from the step-09 branch and apply `db/migrations/` — now
-  including `0006_company_playbook_settings.sql` — with
-  `npm run db:migrate:all-tenants`).
-- Hyperdrive configs (shared + dedicated, query caching off):
-  placeholder ids in `wrangler.jsonc` — create this step's own and
-  paste the ids in.
-- D1 database `learn-mcp-step-10-auth`: placeholder id in
-  `wrangler.jsonc` — create it and apply the auth migrations.
+- Neon branch for this step: `step-10`, created from the step-09
+  branch, with `db/migrations/` — including
+  `0006_company_playbook_settings.sql` — applied via
+  `npm run db:migrate:all-tenants`.
+- Hyperdrive configs (shared + dedicated, query caching off): this
+  step's own, with their real ids in `wrangler.jsonc`.
+- D1 database `learn-mcp-step-10-auth`: created, real id in
+  `wrangler.jsonc`, auth migrations applied.
 - KV namespace for the settings + playbook cache (`SETTINGS_KV`):
-  placeholder id in `wrangler.jsonc` — create this step's own
-  namespace.
+  this step's own namespace, real id in `wrangler.jsonc`.
 - `BETTER_AUTH_URL` in `wrangler.jsonc` already names this step's
   workers.dev URL; `BETTER_AUTH_SECRET` is set with
   `wrangler secret put`, never committed (`.dev.vars.example`

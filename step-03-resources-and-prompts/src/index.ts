@@ -106,6 +106,11 @@ const ListNotesInput = z.object({
 const ListNotesOutput = z.object({
 	count: z.number().describe("How many notes are in this result."),
 	notes: z.array(NoteSummary).describe("The note summaries, newest first."),
+	truncated: z
+		.boolean()
+		.describe(
+			"True when more than 1000 notes exist and only the first 1000 stored keys were scanned, so this list may be incomplete. When true, say so instead of presenting the list as complete.",
+		),
 });
 
 const GetNoteInput = z.object({
@@ -177,8 +182,16 @@ async function readNote(id: string): Promise<NoteRecord | null> {
 	return env.NOTES.get<NoteRecord>(keyFor(id), "json");
 }
 
-/** Every saved note's summary, newest first, from one KV list call. */
-async function listNoteSummaries(): Promise<z.infer<typeof NoteSummary>[]> {
+/**
+ * Every saved note's summary, newest first, from one KV list call.
+ * KV returns at most 1000 keys per call; `truncated` is true when
+ * more notes exist than were scanned, so callers can say the list
+ * may be incomplete instead of silently truncating.
+ */
+async function listNoteSummaries(): Promise<{
+	summaries: z.infer<typeof NoteSummary>[];
+	truncated: boolean;
+}> {
 	const listed = await env.NOTES.list<NoteMeta>({ prefix: KEY_PREFIX, limit: 1000 });
 	const summaries = listed.keys
 		.filter((key) => key.metadata !== undefined)
@@ -192,7 +205,7 @@ async function listNoteSummaries(): Promise<z.infer<typeof NoteSummary>[]> {
 		}));
 	// KV lists keys in alphabetical order, not by time; sort newest first.
 	summaries.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-	return summaries;
+	return { summaries, truncated: !listed.list_complete };
 }
 
 /** A recoverable tool error: the model reads it and can fix its next call. */
@@ -298,13 +311,14 @@ function createServer(): McpServer {
 			},
 		},
 		async ({ account, limit }) => {
-			let summaries = await listNoteSummaries();
+			const listed = await listNoteSummaries();
+			let summaries = listed.summaries;
 			if (account !== undefined) {
 				const wanted = account.toLowerCase();
 				summaries = summaries.filter((note) => note.account.toLowerCase() === wanted);
 			}
 			summaries = summaries.slice(0, limit ?? 20);
-			const text =
+			let text =
 				summaries.length === 0
 					? account
 						? `No notes saved for ${account} yet. Use create_note to save the first one.`
@@ -312,9 +326,16 @@ function createServer(): McpServer {
 					: summaries
 							.map((note) => `- [${note.id}] ${note.account} (${note.kind}, ${note.createdAt}): ${note.preview}`)
 							.join("\n");
+			if (listed.truncated) {
+				text += "\n\nNote: this list is truncated — more than 1000 notes are stored and only the first 1000 keys were scanned, so some notes may be missing from this result.";
+			}
 			return {
 				content: [{ type: "text" as const, text }],
-				structuredContent: { count: summaries.length, notes: summaries },
+				structuredContent: {
+					count: summaries.length,
+					notes: summaries,
+					truncated: listed.truncated,
+				},
 			};
 		},
 	);
@@ -402,7 +423,9 @@ function createServer(): McpServer {
 		"note",
 		new ResourceTemplate(`${NOTE_URI_PREFIX}{id}`, {
 			list: async () => {
-				const summaries = await listNoteSummaries();
+				// resources/list has no field to flag truncation in;
+				// list_notes and the prompt surface it (see below).
+				const { summaries } = await listNoteSummaries();
 				return {
 					resources: summaries.map((note) => ({
 						uri: noteUri(note.id),
@@ -450,7 +473,7 @@ function createServer(): McpServer {
 			argsSchema: SummarizeNotesArgs,
 		},
 		async ({ tag }) => {
-			const summaries = await listNoteSummaries();
+			const { summaries, truncated } = await listNoteSummaries();
 			const wanted = tag?.toLowerCase();
 			const matching =
 				wanted === undefined
@@ -508,6 +531,9 @@ function createServer(): McpServer {
 			}
 
 			const scope = tag ? ` matching the tag "${tag}"` : "";
+			const truncationNote = truncated
+				? "\n\nNote: more than 1000 notes are stored and only the first 1000 keys were scanned, so this summary may be missing some notes — say so in the summary."
+				: "";
 			const listing = notes
 				.map(
 					(note) =>
@@ -530,7 +556,7 @@ function createServer(): McpServer {
 								"The notes are included below, newest first. Each note is also published as a resource at the note:// address shown, " +
 								"and you can call the list_notes and get_note tools if you need to check anything in full — " +
 								"prefer the text below when it already answers the question. Do not invent notes that are not listed.\n\n" +
-								`Notes (${notes.length}):\n${listing}`,
+								`Notes (${notes.length}):\n${listing}${truncationNote}`,
 						},
 					},
 				],

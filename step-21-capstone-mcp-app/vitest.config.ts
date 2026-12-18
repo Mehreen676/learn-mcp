@@ -35,6 +35,14 @@ export default defineConfig({
 					cloudflareTest({
 						remoteBindings: false,
 						wrangler: { configPath: "./wrangler.jsonc" },
+						// Test-only secret: production has NO fallback and fails
+						// closed when BETTER_AUTH_SECRET is unset
+						// (src/auth-secret.ts). This value signs nothing real.
+						miniflare: {
+							bindings: {
+								BETTER_AUTH_SECRET: "test-only-secret-for-offline-vitest-suite",
+							},
+						},
 					}),
 				],
 				test: {
@@ -45,7 +53,7 @@ export default defineConfig({
 			{
 				test: {
 					name: "node",
-					include: ["test/business.test.ts", "test/tenancy/tenancy.test.ts", "test/search.test.ts", "test/widgets-scoping.test.ts", "test/skills.test.ts", "test/draft-submit.test.ts", "test/imports.test.ts", "test/report.test.ts", "test/tasks.test.ts", "test/events.test.ts", "test/security.test.ts", "test/observability.test.ts", "test/billing.test.ts", "test/inventory.test.ts"],
+					include: ["test/business.test.ts", "test/tenancy/tenancy.test.ts", "test/search.test.ts", "test/widgets-scoping.test.ts", "test/skills.test.ts", "test/draft-submit.test.ts", "test/imports.test.ts", "test/report.test.ts", "test/tasks.test.ts", "test/events.test.ts", "test/security.test.ts", "test/observability.test.ts", "test/billing.test.ts", "test/inventory.test.ts", "test/evals-runner.test.ts"],
 					environment: "node",
 				},
 			},

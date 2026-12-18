@@ -1,0 +1,169 @@
+# Step 18 CI/CD: tests gate everything; deploys and evals are
+# manual (workflow_dispatch) so a push never deploys and never
+# fails on secrets that do not exist yet.
+# This file lives at the REPO ROOT because GitHub only runs
+# workflows from .github/workflows/ — the earlier copy inside the
+# step folder never ran and has been removed to avoid drift.
+#
+# Push/PR touching step 18: architecture + typecheck + tests only.
+# Manual runs (Actions tab -> step-18 -> Run workflow):
+#   deploy_staging    needs repo secrets CLOUDFLARE_API_TOKEN +
+#                     CLOUDFLARE_ACCOUNT_ID, and the staging
+#                     resources/IDs in wrangler.jsonc filled in.
+#   run_evals         needs ANTHROPIC_API_KEY + EVAL_MCP_TOKEN;
+#                     runs against the staging URL. The eval
+#                     runner exits non-zero on missing credentials,
+#                     API errors, or below-threshold passes — it
+#                     never silently succeeds.
+#   deploy_production needs the Cloudflare secrets AND a passing
+#                     evals gate in the same run (run_evals is
+#                     implied), plus the production environment's
+#                     required-reviewer protection if configured.
+# A manual job whose secrets are missing fails immediately with a
+# clear message naming the missing secret (never its value).
+name: step-18 tests, staging, production
+on:
+  push:
+    paths:
+      - "step-18-deploy-and-test/**"
+      - ".github/workflows/step-18-cicd.yml"
+  pull_request:
+    paths:
+      - "step-18-deploy-and-test/**"
+      - ".github/workflows/step-18-cicd.yml"
+  workflow_dispatch:
+    inputs:
+      deploy_staging:
+        description: "Deploy to staging after tests pass"
+        type: boolean
+        default: false
+      run_evals:
+        description: "Run choice-only evals against staging"
+        type: boolean
+        default: false
+      deploy_production:
+        description: "Deploy to production after tests + evals pass"
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: step-18-cicd-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: step-18-deploy-and-test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: step-18-deploy-and-test/package-lock.json
+      - run: npm ci
+      - run: bash scripts/check-architecture.sh
+      - run: npm run typecheck
+      - run: npm test
+  deploy-staging:
+    needs: test
+    if: github.event_name == 'workflow_dispatch' && inputs.deploy_staging
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: staging
+    defaults:
+      run:
+        working-directory: step-18-deploy-and-test
+    steps:
+      - uses: actions/checkout@v4
+      - name: Require Cloudflare secrets
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          missing=""
+          [ -z "$CLOUDFLARE_API_TOKEN" ] && missing="$missing CLOUDFLARE_API_TOKEN"
+          [ -z "$CLOUDFLARE_ACCOUNT_ID" ] && missing="$missing CLOUDFLARE_ACCOUNT_ID"
+          if [ -n "$missing" ]; then
+            echo "::error::Staging deploy NOT run: missing repo secret(s):$missing"
+            exit 1
+          fi
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: step-18-deploy-and-test/package-lock.json
+      - run: npm ci
+      - run: npm run deploy:staging
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+  evals-gate:
+    needs: test
+    if: github.event_name == 'workflow_dispatch' && (inputs.run_evals || inputs.deploy_production)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: step-18-deploy-and-test
+    steps:
+      - uses: actions/checkout@v4
+      - name: Require eval secrets
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          EVAL_MCP_TOKEN: ${{ secrets.EVAL_MCP_TOKEN }}
+        run: |
+          missing=""
+          [ -z "$ANTHROPIC_API_KEY" ] && missing="$missing ANTHROPIC_API_KEY"
+          [ -z "$EVAL_MCP_TOKEN" ] && missing="$missing EVAL_MCP_TOKEN"
+          if [ -n "$missing" ]; then
+            echo "::error::Evals NOT run: missing repo secret(s):$missing (this is a failure, not a pass)"
+            exit 1
+          fi
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: step-18-deploy-and-test/package-lock.json
+      - run: npm ci
+      - run: npm run evals
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          EVAL_MCP_URL: https://learn-mcp-step-18-staging.mehreen6766.workers.dev/mcp
+          EVAL_MCP_TOKEN: ${{ secrets.EVAL_MCP_TOKEN }}
+  deploy-production:
+    needs: [test, evals-gate]
+    if: github.event_name == 'workflow_dispatch' && inputs.deploy_production
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: production
+    defaults:
+      run:
+        working-directory: step-18-deploy-and-test
+    steps:
+      - uses: actions/checkout@v4
+      - name: Require Cloudflare secrets
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          missing=""
+          [ -z "$CLOUDFLARE_API_TOKEN" ] && missing="$missing CLOUDFLARE_API_TOKEN"
+          [ -z "$CLOUDFLARE_ACCOUNT_ID" ] && missing="$missing CLOUDFLARE_ACCOUNT_ID"
+          if [ -n "$missing" ]; then
+            echo "::error::Production deploy NOT run: missing repo secret(s):$missing"
+            exit 1
+          fi
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: step-18-deploy-and-test/package-lock.json
+      - run: npm ci
+      - run: npm run deploy:production
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

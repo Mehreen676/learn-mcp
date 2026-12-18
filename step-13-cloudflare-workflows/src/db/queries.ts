@@ -530,7 +530,20 @@ const SUMMARY_SQL: Record<SummaryGrouping, string> = {
 		GROUP BY c.customer_id, c.name ORDER BY revenue DESC, c.name`,
 };
 
-BUSINESS_SQL.push(...Object.values(SUMMARY_SQL));
+/**
+ * Grand totals for get_sales_summary, computed directly — NOT by
+ * summing the grouped rows. Under product grouping one order with
+ * several products appears in several rows, so summing row order
+ * counts would count that order once per product.
+ */
+const SUMMARY_TOTALS_SQL = `SELECT COUNT(DISTINCT o.order_id)::int AS orders,
+			COALESCE(SUM(oi.quantity), 0)::int AS quantity,
+			COALESCE(SUM(oi.quantity * oi.unit_price), 0)::float8 AS revenue
+		FROM orders o
+		JOIN order_items oi ON oi.org_id = o.org_id AND oi.order_id = o.order_id
+		WHERE o.org_id = $1`;
+
+BUSINESS_SQL.push(...Object.values(SUMMARY_SQL), SUMMARY_TOTALS_SQL);
 
 export interface SalesSummary {
 	groupBy: SummaryGrouping;
@@ -545,14 +558,11 @@ export async function getSalesSummary(
 ): Promise<SalesSummary> {
 	return forTenant(exec, orgId, async (tx) => {
 		const rows = await tx.query<SalesSummary["rows"][number]>(SUMMARY_SQL[groupBy], [orgId]);
+		const totalsRows = await tx.query<SalesSummary["totals"]>(SUMMARY_TOTALS_SQL, [orgId]);
 		return {
 			groupBy,
 			rows,
-			totals: {
-				orders: rows.reduce((sum, row) => sum + row.orders, 0),
-				quantity: rows.reduce((sum, row) => sum + row.quantity, 0),
-				revenue: rows.reduce((sum, row) => sum + row.revenue, 0),
-			},
+			totals: totalsRows[0] ?? { orders: 0, quantity: 0, revenue: 0 },
 		};
 	});
 }

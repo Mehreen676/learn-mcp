@@ -291,6 +291,10 @@ describe("get_sales_summary", () => {
 		const byProduct = await getSalesSummary(exec, ORG_A, "product");
 		expect(byProduct.rows[0]).toMatchObject({ label: "Desi Ghee 1kg", revenue: 111000 });
 		expect(byProduct.totals.revenue).toBe(351160);
+		// Regression: totals.orders is distinct orders overall —
+		// summing per-product row counts double-counts multi-product
+		// orders (that sum is > 75 for the seeded data).
+		expect(byProduct.totals.orders).toBe(75);
 
 		const byCustomer = await getSalesSummary(exec, ORG_A, "customer");
 		expect(byCustomer.rows[0]).toMatchObject({ label: "Hyderabad Traders", revenue: 135000 });

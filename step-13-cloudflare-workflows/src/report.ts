@@ -310,3 +310,23 @@ export async function markReportRefused(
 		),
 	);
 }
+
+/**
+ * Mark a report failed (Workflow retries exhausted, or the Workflow
+ * could not be created after the row was recorded) so it never sits
+ * in "running" forever. Terminal states are never overwritten.
+ */
+export async function markReportFailed(
+	exec: QueryExecutor,
+	orgId: string,
+	reportId: string,
+	reason: string,
+): Promise<void> {
+	await forTenant(exec, orgId, (tx) =>
+		tx.query(
+			`UPDATE reports SET status = 'failed', refusal_reason = $3, updated_at = now()
+			 WHERE org_id = $1 AND report_id = $2 AND status NOT IN ('published', 'cancelled', 'refused')`,
+			[orgId, reportId, reason],
+		),
+	);
+}

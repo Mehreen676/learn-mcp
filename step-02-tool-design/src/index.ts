@@ -101,6 +101,11 @@ const ListNotesInput = z.object({
 const ListNotesOutput = z.object({
 	count: z.number().describe("How many notes are in this result."),
 	notes: z.array(NoteSummary).describe("The note summaries, newest first."),
+	truncated: z
+		.boolean()
+		.describe(
+			"True when more than 1000 notes exist and only the first 1000 stored keys were scanned, so this list may be incomplete. When true, say so instead of presenting the list as complete.",
+		),
 });
 
 const GetNoteInput = z.object({
@@ -244,6 +249,10 @@ function createServer(): McpServer {
 		},
 		async ({ account, limit }) => {
 			const listed = await env.NOTES.list<NoteMeta>({ prefix: KEY_PREFIX, limit: 1000 });
+			// KV returns at most 1000 keys per list call. If more exist,
+			// say so in the result instead of silently presenting a
+			// partial list (filtering/sorting only saw that first page).
+			const truncated = !listed.list_complete;
 			let summaries = listed.keys
 				.filter((key) => key.metadata !== undefined)
 				.map((key) => ({
@@ -261,7 +270,7 @@ function createServer(): McpServer {
 			// KV lists keys in alphabetical order, not by time; sort newest first.
 			summaries.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 			summaries = summaries.slice(0, limit ?? 20);
-			const text =
+			let text =
 				summaries.length === 0
 					? account
 						? `No notes saved for ${account} yet. Use create_note to save the first one.`
@@ -269,9 +278,12 @@ function createServer(): McpServer {
 					: summaries
 							.map((note) => `- [${note.id}] ${note.account} (${note.kind}, ${note.createdAt}): ${note.preview}`)
 							.join("\n");
+			if (truncated) {
+				text += "\n\nNote: this list is truncated — more than 1000 notes are stored and only the first 1000 keys were scanned, so some notes may be missing from this result.";
+			}
 			return {
 				content: [{ type: "text" as const, text }],
-				structuredContent: { count: summaries.length, notes: summaries },
+				structuredContent: { count: summaries.length, notes: summaries, truncated },
 			};
 		},
 	);

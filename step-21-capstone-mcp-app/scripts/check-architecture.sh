@@ -3,12 +3,21 @@
 # boundary in ARCHITECTURE.md. Text search only — it cannot catch
 # re-exports, dynamic import(), or different spelling of the same
 # crossing. Fails (never passes) if a folder is missing or a
-# search itself errors.
+# search itself errors. Comment lines are ignored: mentioning a
+# boundary in prose is not crossing it.
+#
+# Names match THIS codebase (audit fix): the tenant setting is
+# app.tenant_id set by forTenant in src/db/queries.ts, the driver
+# is pg (dynamic import in src/db/neon.ts), widgets live in
+# widgets/src, and secrets are read via (env as StepEnv).NAME in
+# src/index.ts. The previous version checked app.org_id /
+# @neondatabase/serverless / src/widgets, which never occur here,
+# so it passed vacuously.
 set -u
 cd "$(dirname "$0")/.." || exit 1
 
 fail=0
-for dir in src src/db src/widgets; do
+for dir in src src/db widgets/src; do
   if [ ! -d "$dir" ]; then
     echo "FAIL: missing folder $dir"
     exit 1
@@ -30,6 +39,12 @@ check() {
   while IFS= read -r line; do
     [ -z "$line" ] && continue
     local file="${line%%:*}"
+    local rest="${line#*:}"
+    local content="${rest#*:}"
+    # Skip comment-only lines (//, /*, *).
+    if echo "$content" | grep -qE '^[[:space:]]*(//|/\*|\*)'; then
+      continue
+    fi
     if ! echo "$file" | grep -qE "$allowed"; then
       echo "FAIL [$rule] $line"
       fail=1
@@ -37,10 +52,10 @@ check() {
   done <<< "$hits"
 }
 
-# Rule 1: only src/db/neon.ts sets the tenant (set_config app.org_id)
-check "only db/neon.ts sets app.org_id" "set_config\('app\.org_id'" '^src/db/neon\.ts$' src
-# Rule 2: only src/db/* imports the database driver
-check "only src/db imports the driver" "@neondatabase/serverless" '^src/db/' src
+# Rule 1: only src/db/queries.ts (forTenant) sets the tenant
+check "only db/queries.ts sets app.tenant_id" "set_config\('app\.tenant_id'" '^src/db/queries\.ts$' src
+# Rule 2: only src/db/* imports the database driver (pg)
+check "only src/db imports the driver" "(from ['\"]pg['\"]|import\(['\"]pg['\"]\)|@neondatabase)" '^src/db/' src
 # Rule 3: org:${...} key templates only in src/tenant.ts
 check "tenant keys built only in tenant.ts" 'org:\$\{' '^src/tenant\.ts$' src
 # Rule 4: no orgId/userId fields in tool INPUT schemas (outputs may
@@ -50,10 +65,10 @@ if [ -n "$input_hits" ]; then
   echo "FAIL [no orgId/userId tool inputs] src/index.ts:$input_hits"
   fail=1
 fi
-# Rule 5: env secrets read only in index.ts/auth.ts
-check "secrets read only in index/auth" 'env\.(BETTER_AUTH_SECRET|CONFIRMATION_SECRET)' '^src/(index|auth)\.ts$' src
+# Rule 5: env secrets read only in index.ts
+check "secrets read only in index" 'StepEnv\)\.(BETTER_AUTH_SECRET|CONFIRMATION_SECRET|STRIPE_SECRET_KEY|STRIPE_WEBHOOK_SECRET)|env\.(BETTER_AUTH_SECRET|CONFIRMATION_SECRET|STRIPE_SECRET_KEY|STRIPE_WEBHOOK_SECRET)' '^src/index\.ts$' src
 # Rule 6: widgets never import server modules
-check "widgets import no server modules" "from ['\"](\.\./)+(db|tenant|security)" '^$' src/widgets
+check "widgets import no server modules" "from ['\"](\.\./)+(src/)?(db|tenant|security|auth|billing|dashboard)" '^$' widgets/src
 
 if [ $fail -ne 0 ]; then
   echo "Architecture check FAILED — see ARCHITECTURE.md"

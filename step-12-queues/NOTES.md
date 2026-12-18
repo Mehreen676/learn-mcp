@@ -93,18 +93,18 @@ would send the file there directly over HTTPS, and the tool would
 queue batches read from that object — the bytes would never pass
 through the model, and the size cap could grow.
 
-## Account-side setup (placeholders in the committed files)
+## Account-side setup (done — real ids in the committed files)
 
 - D1 `learn-mcp-step-12-auth` (binding `AUTH_DB`), KV
   `learn-mcp-step-12-settings` (binding `SETTINGS_KV`), and the two
   Hyperdrive configs for the Neon branch `step-12` (shared +
-  dedicated, query caching off): ids are TODO placeholders in
-  `wrangler.jsonc`, pasted in at deploy time.
+  dedicated, query caching off): created, with their real ids in
+  `wrangler.jsonc`.
 - Queues `learn-mcp-step-12-order-imports` and
   `learn-mcp-step-12-order-imports-dlq`: created with
   `npx wrangler queues create …`; they bind by name, no ids.
-- Neon branch `step-12` from `step-11`, migrations applied to every
-  tenant database with `npm run db:migrate:all-tenants`.
+- Neon branch `step-12` created from `step-11`, migrations applied
+  to every tenant database with `npm run db:migrate:all-tenants`.
 - Only `.dev.vars.example` is committed; the real secret is set
   with `wrangler secret put BETTER_AUTH_SECRET`.
 

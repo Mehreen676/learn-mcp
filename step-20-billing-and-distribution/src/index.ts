@@ -18,6 +18,7 @@ import {
 import { DASHBOARD_INTENTS, buildDashboard } from "./dashboard";
 import { z } from "zod";
 import { createAuth, mcpResource, type Auth } from "./auth";
+import { requireAuthSecret } from "./auth-secret";
 import { consentPageHtml, signInPageHtml } from "./pages";
 import {
 	QUESTION_NAMES,
@@ -292,8 +293,6 @@ type StepEnv = Env & {
 	BILLING_SHOW_UPGRADE_LINK?: string;
 };
 
-/** Fallback used ONLY for local development and the offline test suite. */
-const LOCAL_DEV_ONLY_SECRET = "<MASKED_SECRET_002>";
 
 function baseURL(request: Request): string {
 	const configured = (env as StepEnv).BETTER_AUTH_URL;
@@ -304,7 +303,7 @@ function getAuth(request: Request): Auth {
 	return createAuth({
 		db: env.AUTH_DB,
 		baseURL: baseURL(request),
-		secret: (env as StepEnv).BETTER_AUTH_SECRET ?? LOCAL_DEV_ONLY_SECRET,
+		secret: requireAuthSecret((env as StepEnv).BETTER_AUTH_SECRET),
 	});
 }
 
@@ -320,8 +319,7 @@ async function resolveIdentity(claims: Record<string, unknown>): Promise<Identit
 function confirmationKey(): string {
 	const secret =
 		(env as StepEnv).CONFIRMATION_SECRET ??
-		(env as StepEnv).BETTER_AUTH_SECRET ??
-		LOCAL_DEV_ONLY_SECRET;
+		requireAuthSecret((env as StepEnv).BETTER_AUTH_SECRET);
 	// The codec requires a 32+ byte HMAC key; derive one from the
 	// configured secret so a shorter local secret still works.
 	return secret.length >= 32 ? secret : `stockroom-confirmation:${secret}:${secret}`;
@@ -546,9 +544,12 @@ async function withExecutor<T>(
 		if (error instanceof ToolDataError) {
 			return { ok: false, message: error.message };
 		}
+		// Raw database errors can carry schema/connection detail:
+		// log them server-side, answer generically.
+		console.error("database query failed:", error instanceof Error ? error.message : String(error));
 		return {
 			ok: false,
-			message: `The sales database query failed: ${error instanceof Error ? error.message : String(error)}`,
+			message: "The sales database query failed on the server. Please try again; if it keeps failing, tell the server owner to check the Worker logs.",
 		};
 	}
 }
@@ -1238,14 +1239,22 @@ function createServer(identity: Identity): McpServer {
 	// eslint-disable-next-line @typescript-eslint/no-explicit-any
 	(server as any).registerTool = (name: string, config: unknown, handler: (...a: any[]) => Promise<any>) =>
 		rawRegisterTool(name, config as never, (async (...args: unknown[]) => {
+			const started = performance.now();
 			const denied = scopeError(name, identity.scopes);
-			if (denied) return toolError(denied);
+			if (denied) {
+				logToolCall(name, identity, started, "refused");
+				return toolError(denied);
+			}
 			// Step 20: the plan/usage check on EVERY tool call, before
 			// any work (get_my_plan / upgrade_plan exempt — see
 			// checkUsage). A refused call spends nothing.
 			const usageDenied = await checkUsage(identity, name);
-			if (usageDenied) return toolError(usageDenied);
+			if (usageDenied) {
+				logToolCall(name, identity, started, "refused");
+				return toolError(usageDenied);
+			}
 			const result = await handler(...args);
+			logToolCall(name, identity, started, result?.isError ? "refused" : "ok");
 			if (TOOL_SCOPES[name] && TOOL_SCOPES[name] !== "mcp:read") {
 				const exec = routeExecutor(identity, getRoutes());
 				if (exec) {
@@ -3123,9 +3132,14 @@ export default {
 			const routes = getRoutes();
 			for (const exec of [routes.shared, routes.dedicated]) {
 				if (!exec) continue;
-				const outcome = await applyStripeEvent(exec, event);
+				const outcome = await applyStripeEvent(exec, event, {
+					priceIds: {
+						pro: (env as StepEnv).STRIPE_PRICE_PRO,
+						team: (env as StepEnv).STRIPE_PRICE_TEAM,
+					},
+				});
 				if (outcome.outcome === "unknown-session") continue;
-				if ("orgId" in outcome) {
+				if ("orgId" in outcome && outcome.orgId) {
 					// Drop the cached plan so the next tool call sees
 					// the new limit at once, not within 60 seconds.
 					await getSettingsCache()

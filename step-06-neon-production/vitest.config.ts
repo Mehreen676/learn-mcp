@@ -25,6 +25,15 @@ export default defineConfig({
 					cloudflareTest({
 						remoteBindings: false,
 						wrangler: { configPath: "./wrangler.jsonc" },
+						// Test-only auth secret, injected only into the Miniflare test
+						// runtime. The Worker code has no fallback secret (see
+						// src/auth-secret.ts); production sets the real value with
+						// `wrangler secret put BETTER_AUTH_SECRET`.
+						miniflare: {
+							bindings: {
+								BETTER_AUTH_SECRET: "test-only-secret-for-offline-tests-not-a-real-secret",
+							},
+						},
 					}),
 				],
 				test: { name: "workers", include: ["test/index.test.ts"] },

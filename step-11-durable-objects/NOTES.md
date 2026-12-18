@@ -1,4 +1,4 @@
-**Live MCP URL:** `https://learn-mcp-step-11.mehreen6766.workers.dev/mcp`
+**Live MCP URL:** https://learn-mcp-step-11.mehreen6766.workers.dev/mcp
 
 # Step 11 — Per-User State with Durable Objects: Drafts and Limits That Agree With Themselves
 
@@ -180,30 +180,21 @@ untouched for 24 hours.
   tool error, and the object keeps working afterwards — the same
   test clears the draft on that object right after.
 
-## Account-side setup (placeholders in the committed files)
+## Account-side setup (done — real ids in the committed files)
 
-- Neon branch for this step: `step-11` (placeholder — create it
-  from the step-10 branch; no new migration to apply — step 11
-  adds no Neon migration).
-- Hyperdrive configs (shared + dedicated, query caching off):
-  placeholder ids in `wrangler.jsonc` — create this step's own and
-  paste the ids in. **⚠️ Free-plan limit — read before creating
-  them:** Cloudflare's free plan allows **10 Hyperdrive configs
-  per account** (25 on Paid). This step's two would be configs
-  number 10 and 11 (step 06: 1, steps 07–10: 2 each = 9 so far),
-  so the **dedicated** config will be refused until an old one is
-  freed. The bootcamp's `docs/costs-and-cleanup.md` does not
-  mention this limit (it covers the Neon 10-branch and D1
-  10-database limits) — the same ways through apply: delete a
-  graded step's Hyperdrive configs in the dashboard, use a second
-  free Cloudflare account, or upgrade to Workers Paid (25
-  configs, set a budget alert first). Do not decide this for me —
-  the choice is mine, in the dashboard.
-- D1 database `learn-mcp-step-11-auth`: placeholder id in
-  `wrangler.jsonc` — create it and apply the auth migrations.
+- Neon branch for this step: `step-11`, created from the step-10
+  branch; step 11 adds no Neon migration.
+- Hyperdrive configs (shared + dedicated, query caching off): this
+  step's own, with their real ids in `wrangler.jsonc`. The first
+  Cloudflare account had reached the free-plan limit of 10
+  Hyperdrive configs (step 06: 1, steps 07–10: 2 each = 9, this
+  step needed two more), so this step was deployed in a second
+  free Cloudflare account (subdomain `mehreen6766`) — see the
+  update below.
+- D1 database `learn-mcp-step-11-auth`: created in that account,
+  real id in `wrangler.jsonc`, auth migrations applied.
 - KV namespace for the settings + playbook cache (`SETTINGS_KV`):
-  placeholder id in `wrangler.jsonc` — create this step's own
-  namespace.
+  this step's own namespace, real id in `wrangler.jsonc`.
 - Durable Object: **no id to paste, no account-side object to
   create by hand** — the `USER_STATE` binding is by class name and
   migration tag `v1` (`new_sqlite_classes: ["UserState"]`) in

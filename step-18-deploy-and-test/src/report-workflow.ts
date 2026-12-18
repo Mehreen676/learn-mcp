@@ -3,8 +3,8 @@ import {
 	type WorkflowEvent,
 	type WorkflowStep,
 } from "cloudflare:workers";
-import { neonExecutor } from "./db/neon";
-import { routeExecutor, type TenantRoutes } from "./db/router";
+import { routeExecutor } from "./db/router";
+import { routesFromEnv } from "./db/routes";
 import type { QueryExecutor } from "./db/queries";
 import {
 	computeReportSummary,
@@ -51,17 +51,6 @@ export interface ReportWorkflowEnv {
 	AUTH_DB: D1Database;
 	HYPERDRIVE?: Hyperdrive;
 	HYPERDRIVE_DEDICATED?: Hyperdrive;
-}
-
-function routesFromEnv(env: ReportWorkflowEnv): TenantRoutes {
-	return {
-		shared: env.HYPERDRIVE?.connectionString
-			? neonExecutor(env.HYPERDRIVE.connectionString)
-			: null,
-		dedicated: env.HYPERDRIVE_DEDICATED?.connectionString
-			? neonExecutor(env.HYPERDRIVE_DEDICATED.connectionString)
-			: null,
-	};
 }
 
 export function executorForParams(

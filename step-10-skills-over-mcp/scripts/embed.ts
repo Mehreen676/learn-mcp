@@ -15,10 +15,11 @@
  *     git-ignored file you source yourself — and it is deliberately
  *     named WORKERS_AI_API_TOKEN, NOT CLOUDFLARE_API_TOKEN, because
  *     Wrangler would pick a CLOUDFLARE_API_TOKEN it finds up and use
- *     it for deploys too. Without those two variables the script uses
- *     the deterministic test embedder (local runs; its vectors are
- *     for tests, never a substitute for the real model's in
- *     production).
+ *     it for deploys too. Without those two variables the script
+ *     REFUSES to run: silently loading deterministic-test vectors
+ *     into a database the Worker queries with bge-m3 would make every
+ *     distance meaningless. The one exception is an explicit
+ *     EMBEDDER=test opt-in for a local test database.
  *   - Databases: the OWNER connection strings from the environment,
  *     SHARED_DATABASE_URL for the shared database and
  *     DEDICATED_DATABASE_URLS (comma-separated) for dedicated ones —
@@ -67,9 +68,17 @@ class WorkersAiRestEmbedder implements Embedder {
 
 const token = process.env.WORKERS_AI_API_TOKEN;
 const accountId = process.env.CLOUDFLARE_ACCOUNT_ID;
+if ((!token || !accountId) && process.env.EMBEDDER !== "test") {
+	console.error(
+		"Refusing to embed: WORKERS_AI_API_TOKEN and CLOUDFLARE_ACCOUNT_ID must both be set for the real " +
+			"bge-m3 model. Loading deterministic test vectors into a database searched with bge-m3 would corrupt " +
+			"every distance. Set both variables and re-run, or set EMBEDDER=test ONLY for a local test database.",
+	);
+	process.exit(1);
+}
 const embedder: Embedder =
 	token && accountId ? new WorkersAiRestEmbedder(accountId, token) : new DeterministicEmbedder();
-console.log(`Embedder: ${embedder.name}${embedder instanceof DeterministicEmbedder ? " (deterministic test embedder — no WORKERS_AI_API_TOKEN/CLOUDFLARE_ACCOUNT_ID set)" : ""}`);
+console.log(`Embedder: ${embedder.name}${embedder instanceof DeterministicEmbedder ? " (deterministic test embedder — explicit EMBEDDER=test opt-in, local test database only)" : ""}`);
 
 const targets: Array<{ label: string; url: string }> = [];
 if (process.env.SHARED_DATABASE_URL) targets.push({ label: "shared", url: process.env.SHARED_DATABASE_URL });

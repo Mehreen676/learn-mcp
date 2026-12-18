@@ -292,6 +292,10 @@ describe("get_sales_summary", () => {
 		const byProduct = await getSalesSummary(exec, ORG_A, "product");
 		expect(byProduct.rows[0]).toMatchObject({ label: "Desi Ghee 1kg", revenue: 111000 });
 		expect(byProduct.totals.revenue).toBe(351160);
+		// Regression: totals.orders counts each order once even when
+		// its lines span several products (summing per-product orders
+		// double-counted multi-line orders).
+		expect(byProduct.totals.orders).toBe(75);
 
 		const byCustomer = await getSalesSummary(exec, ORG_A, "customer");
 		expect(byCustomer.rows[0]).toMatchObject({ label: "Hyderabad Traders", revenue: 135000 });
@@ -300,6 +304,16 @@ describe("get_sales_summary", () => {
 		const b = await getSalesSummary(exec, ORG_B, "customer");
 		expect(b.totals.revenue).toBe(79510);
 		expect(b.rows.map((r) => r.label)).not.toContain("Karachi Foods");
+	});
+
+	it("a trailing-months period filters instead of silently returning all time", async () => {
+		// Seeded orders are in 2025; a 1-month window ending today
+		// (2026+) must not return the all-time totals.
+		const recent = await getSalesSummary(exec, ORG_A, "month", { months: 1 });
+		expect(recent.totals.orders).toBeLessThan(75);
+		await expect(getSalesSummary(exec, ORG_A, "month", { months: 0 })).rejects.toThrow(
+			/whole number of months/,
+		);
 	});
 });
 

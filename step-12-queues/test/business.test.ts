@@ -287,6 +287,10 @@ describe("get_sales_summary", () => {
 		const byProduct = await getSalesSummary(exec, ORG_A, "product");
 		expect(byProduct.rows[0]).toMatchObject({ label: "Desi Ghee 1kg", revenue: 111000 });
 		expect(byProduct.totals.revenue).toBe(351160);
+		// Totals are grand totals, not sums of grouped rows: an order
+		// with several products must count ONCE here, not once per
+		// product row it appears in.
+		expect(byProduct.totals.orders).toBe(75);
 
 		const byCustomer = await getSalesSummary(exec, ORG_A, "customer");
 		expect(byCustomer.rows[0]).toMatchObject({ label: "Hyderabad Traders", revenue: 135000 });

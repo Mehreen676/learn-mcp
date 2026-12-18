@@ -263,3 +263,25 @@ ${quotedData(playbook.productTerms)}
 ${quotedData(playbook.signOffSteps)}
 `;
 }
+
+/**
+ * The honest error state: when the playbook bundle cannot be loaded
+ * (database unreachable or not configured), serve THIS instead of a
+ * default empty playbook — a database outage must never look like
+ * "monthly sales target 0, no terms set".
+ */
+export function renderPlaybookUnavailableSkill(orgId: string): string {
+	return `---
+name: company-playbook
+description: This company's own sales playbook could not be loaded right now. Do not assume any target, terms or sign-off steps for this company until it loads again.
+---
+
+# Company Playbook — could not be loaded
+
+The playbook for company \`${orgId}\` could not be loaded from the
+company's database, so its monthly sales target, product terms and
+sign-off steps are UNKNOWN right now — not zero and not empty. Tell
+the user the playbook could not be loaded, do not invent or assume
+any target or terms, and try again later.
+`;
+}

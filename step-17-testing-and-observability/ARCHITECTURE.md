@@ -18,26 +18,33 @@ governs in one commit.
 - `src/security.ts`, `src/events.ts`, `src/imports.ts`,
   `src/report*.ts`, `src/tasks.ts`, `src/draft.ts`,
   `src/user-state.ts` — feature modules on top of tenant + db.
-- `src/widgets/*` — React widgets; they call tools through the
-  host, never the database.
+- `widgets/src/*` — React widgets; they call tools through the
+  host, never the database. (`src/widgets/assets.ts` is the
+  generated bundle of those sources.)
 
 ## Rules (each is checked by scripts/check-architecture.sh)
 
-1. **Only `src/db/neon.ts` sets the tenant in the database**
-   (`set_config('app.org_id', …)`). One place, one transaction
-   shape — RLS depends on it.
-2. **Only `src/db/*` imports the database driver**
-   (`@neondatabase/serverless`). Tools, resources and widgets
-   never import it directly.
+1. **Only `src/db/queries.ts` sets the tenant in the database**
+   (`set_config('app.tenant_id', …)` in `forTenant`). One place,
+   one transaction shape — RLS depends on it.
+2. **Only `src/db/*` imports the database driver** (`pg`, loaded
+   dynamically in `src/db/neon.ts`; `@neondatabase/*` is banned
+   everywhere else too). Tools, resources and widgets never
+   import it directly.
 3. **Tenant-scoped keys and object names are built only in
    `src/tenant.ts`** (`tenantKey()`, `userStateName()`). No other
    file writes an `org:${…}` template.
-4. **No tool input schema accepts `orgId` or `userId`.** Company
-   and user come from the verified token, never from the model.
+4. **No tool input schema accepts `orgId` or `userId`** (or the
+   aliases `org_id` / `companyId` / `tenantId`). Company and user
+   come from the verified token, never from the model.
 5. **Secrets are read from `env` only in `src/index.ts` and
-   `src/auth.ts`.** Feature modules receive what they need.
+   `src/auth.ts`** (`BETTER_AUTH_SECRET` / `CONFIRMATION_SECRET`,
+   fail-closed via `src/secrets.ts`), and the secret-bearing
+   Hyperdrive `connectionString` is read only in `src/db/*`
+   (`src/db/routes.ts`). Feature modules receive what they need.
 6. **Widgets never import server modules** (`src/db`, `src/tenant`,
-   `src/security`) — they run in the host's iframe.
+   `src/security`) — they run in the host's iframe. The check
+   scans the real widget sources in `widgets/src`.
 
 ## What the check cannot catch
 
