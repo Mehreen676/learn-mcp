@@ -1,7 +1,6 @@
 import { z } from "zod";
 import {
 	createOrder,
-	ToolDataError,
 	type CreatedOrder,
 	type QueryExecutor,
 } from "./db/queries";
@@ -131,6 +130,17 @@ export interface DraftStore {
 // --- The submit flow ---------------------------------------------------------
 
 /**
+ * The submit outcome. An empty draft is a normal state, not a
+ * failure (eval 22 rerun, 2026-12-19: Claude showed "1 failed" for
+ * it), so it comes back as a clean structured result — the same
+ * pattern as remove_member's "not_a_member" — while real failures
+ * (unknown customer, unknown product, no database) still throw.
+ */
+export type SubmitDraftResult =
+	| { status: "submitted"; order: CreatedOrder }
+	| { status: "empty_draft" };
+
+/**
  * Submit the caller's draft as a real order. The draft is validated
  * by the same create_order logic that the create_order tool uses
  * (customer and products must belong to the caller's company, one
@@ -143,12 +153,10 @@ export async function submitDraftOrder(
 	exec: QueryExecutor,
 	orgId: string,
 	store: DraftStore,
-): Promise<CreatedOrder> {
+): Promise<SubmitDraftResult> {
 	const draft = await store.getDraft();
 	if (!draft || draft.items.length === 0) {
-		throw new ToolDataError(
-			"Your draft order is empty. Add at least one item with add_to_draft first.",
-		);
+		return { status: "empty_draft" };
 	}
 	const order = await createOrder(exec, orgId, {
 		customerId: draft.customerId,
@@ -157,5 +165,5 @@ export async function submitDraftOrder(
 	});
 	// The order is saved — only now may the draft go.
 	await store.clearDraft();
-	return order;
+	return { status: "submitted", order };
 }
