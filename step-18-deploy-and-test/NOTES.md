@@ -133,3 +133,6 @@ still TODO.
 - DRAFT: Mushkil environments ke resources alag rakhna tha taake
   staging ka data production ko na chhooe.
 - DRAFT: Agla khud seekhna hai gradual rollout aur custom domain.
+
+
+**Defence recording:** https://drive.google.com/file/d/1dVuK7foI8VO2PFpdsPqCG5cqltcAtNuJ/view?usp=sharing

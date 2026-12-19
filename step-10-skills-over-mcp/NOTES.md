@@ -276,3 +276,6 @@ server-provided skills yet (ChatGPT reported the skill "Not
 available"), so the skill itself could not be run from either
 client; it is covered by the server's local test suite (117/117).
 Screenshot saved as `chatgpt.png` in this folder.
+
+
+**Defence recording:** https://drive.google.com/file/d/1ScTvrkmFkKGRVAj9qM9XVQCvrxxBls_b/view?usp=sharing

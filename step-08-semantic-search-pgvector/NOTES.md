@@ -279,3 +279,6 @@ for a full refund** (source: `returns` document, Rule 1), opened
 items within 14 days unused in original packaging — and total 2025
 revenue came back **351,160 across 75 orders**, the same as in
 Claude. Screenshot saved as `chatgpt.png` in this folder.
+
+
+**Defence recording:** https://drive.google.com/file/d/1bVtt0hPipHAiGBUM74ma5qDQVrk2YGHE/view?usp=sharing

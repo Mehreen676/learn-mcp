@@ -186,3 +186,5 @@ lagana hai (Google Drive, anyone with the link).
   fan-out index aur Durable Object ko per-user copy bana kar hal nikala.
 - DRAFT: Agla step khud seekhna hai ke webhook signatures (Standard
   Webhooks HMAC) kese lagate hain.
+
+**Defence recording:** https://drive.google.com/file/d/14CpgYiECGlftpSveoiFwBxyt1F9mwW3e/view?usp=sharing

@@ -318,3 +318,5 @@ eval runs are still TODO below — none are claimed here.
 - What I will learn next on my own: selling it — a real client
   interview, manager-approved purchase orders, and a supplier
   price-list import.
+
+**Defence recording:** https://drive.google.com/file/d/1QWUoO4lyxvv00VRrRFCTG7-6QD6ac3Ip/view?usp=sharing
