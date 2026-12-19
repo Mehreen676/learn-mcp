@@ -289,13 +289,13 @@ describe("step 11 MCP server (OAuth + Neon sales tools + semantic search)", () =
 		expect(serverDoc.registration_endpoint).toContain("/oauth2/register");
 	});
 
-	it("lists the forty-two tools for an authenticated user", async () => {
+	it("lists the forty-three tools for an authenticated user", async () => {
 		const response = await rpc("tools/list", undefined, adminToken);
 		const names = (response.result?.tools ?? []).map((tool) => tool.name);
 		expect(names).toEqual(
-			expect.arrayContaining(["describe_schema", "answer_business_question", "compare_designs", "list_orders", "get_sales_summary", "create_order", "list_company_members", "list_my_companies", "get_company_settings", "update_company_settings", "invite_member", "remove_member", "search_sales_policy", "find_products", "add_policy_document", "update_company_playbook", "add_to_draft", "view_draft", "clear_draft", "submit_draft", "bulk_import_orders", "get_import_status", "start_sales_report", "get_report_status", "approve_report", "generate_sales_report", "subscribe_to_events", "unsubscribe_from_events", "list_recent_events", "show_dashboard", "get_my_plan", "upgrade_plan", "list_products", "get_stock_levels", "list_suppliers", "create_purchase_order", "list_purchase_orders", "receive_delivery", "low_stock_report", "adjust_stock", "create_supplier", "create_product"]),
+			expect.arrayContaining(["describe_schema", "answer_business_question", "compare_designs", "list_orders", "get_sales_summary", "create_order", "open_order_form", "list_company_members", "list_my_companies", "get_company_settings", "update_company_settings", "invite_member", "remove_member", "search_sales_policy", "find_products", "add_policy_document", "update_company_playbook", "add_to_draft", "view_draft", "clear_draft", "submit_draft", "bulk_import_orders", "get_import_status", "start_sales_report", "get_report_status", "approve_report", "generate_sales_report", "subscribe_to_events", "unsubscribe_from_events", "list_recent_events", "show_dashboard", "get_my_plan", "upgrade_plan", "list_products", "get_stock_levels", "list_suppliers", "create_purchase_order", "list_purchase_orders", "receive_delivery", "low_stock_report", "adjust_stock", "create_supplier", "create_product"]),
 		);
-		expect(names).toHaveLength(42);
+		expect(names).toHaveLength(43);
 		// The step 02–04 KV notes tools are gone in this step.
 		expect(names).not.toContain("create_note");
 	});
@@ -460,6 +460,7 @@ describe("step 10 MCP Apps widgets", () => {
 		{ tool: "list_orders", uri: "ui://widgets/orders-table.html" },
 		{ tool: "get_sales_summary", uri: "ui://widgets/sales-chart.html" },
 		{ tool: "create_order", uri: "ui://widgets/order-form.html" },
+		{ tool: "open_order_form", uri: "ui://widgets/order-form.html" },
 	];
 
 	it("links each widget tool to its ui:// resource with the standard MCP Apps metadata", async () => {
@@ -569,5 +570,37 @@ describe("CIMD metadata fetch transport", () => {
 		await expect(fetchClientMetadataResource("http://client.example/client.json")).rejects.toThrow("HTTPS");
 		await expect(fetchClientMetadataResource("https://127.0.0.1/client.json")).rejects.toThrow("special-use");
 		await expect(fetchClientMetadataResource("https://localhost/client.json")).rejects.toThrow("special-use");
+	});
+});
+
+describe("step 17 eval fixes carried to step 21 (2026-12-19 manual pass)", () => {
+	it("open_order_form opens the form and creates no order (eval 8)", async () => {
+		const result = await callTool("open_order_form", {}, adminToken);
+		expect(result.isError).not.toBe(true);
+		expect(result.structuredContent).toMatchObject({ formOpened: true, orderCreated: false });
+		expect(resultText(result)).toContain("no order exists until you submit");
+	});
+
+	it("remove_member for a non-member is a clean structured not-found (eval 15)", async () => {
+		const result = await callTool("remove_member", { email: "nobody-here@example.com" }, adminToken);
+		expect(result.isError).not.toBe(true);
+		expect(result.structuredContent).toMatchObject({
+			status: "not_a_member",
+			removedEmail: null,
+			confirmationToken: null,
+		});
+		expect(resultText(result)).toContain("Nothing was removed");
+	});
+
+	it("tool descriptions steer submit_draft and generate_sales_report (evals 22, 26)", async () => {
+		const response = await rpc("tools/list", undefined, adminToken);
+		const byName = new Map((response.result?.tools ?? []).map((tool) => [tool.name, (tool as { description?: string }).description ?? ""]));
+		expect(byName.get("submit_draft")).toContain("ALWAYS call this tool");
+		expect(byName.get("submit_draft")).toContain("never a refusal from conversation memory");
+		expect(byName.get("generate_sales_report")).toContain("Generate a NEW sales report");
+		expect(byName.get("generate_sales_report")).toContain("never reuse");
+		expect(byName.get("get_report_status")).toContain("never as a substitute for generating");
+		expect(byName.get("find_products")).toContain("unitPrice");
+		expect(byName.get("open_order_form")).toContain("never create a dummy order");
 	});
 });

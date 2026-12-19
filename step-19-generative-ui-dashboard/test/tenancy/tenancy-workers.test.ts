@@ -297,7 +297,9 @@ describe("company tools: roles, invites, removal", () => {
 		// For Chen the answer must be the plain "not a member of YOUR
 		// company", and Bilal's membership must survive untouched.
 		const result = await callTool("remove_member", { email: "bilal-tenancy@example.com" }, chenToken);
-		expect(result.isError).toBe(true);
+		// Clean structured not-found, not a generic failure (eval 15).
+		expect(result.isError).not.toBe(true);
+		expect(result.structuredContent?.status).toBe("not_a_member");
 		expect(resultText(result)).toContain("not a member of your company");
 		const still = await env.AUTH_DB.prepare(
 			"SELECT id FROM member WHERE user_id = ? AND organization_id = ?",

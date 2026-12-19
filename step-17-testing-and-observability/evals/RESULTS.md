@@ -18,7 +18,8 @@ where one should appear). Two ways to run:
 
 | Client | Date | Pass / 30 | Notes |
 |--------|------|-----------|-------|
-| claude.ai | 2026-12-19 | 25 / 30 | 2 half-fails (#6, #8), 3 partials (#15, #22, #26) — details below |
+| claude.ai | 2026-12-19 | 25 / 30 | First run: 2 half-fails (#6, #8), 3 partials (#15, #22, #26) — details below |
+| claude.ai (rerun of #6, #8, #15, #22, #26 after fixes) | 2026-12-19 | 30 / 30 | All 5 rerun prompts PASS after fixes in commit `85c22a7`, redeploy and connector reconnect — see rerun section below |
 | Claude Desktop | NOT RUN | NOT RUN | |
 | ChatGPT | NOT RUN | NOT RUN | |
 
@@ -73,6 +74,42 @@ are exactly what happened, including the failures.
   the tool.
 - Partial #26: existing report reused instead of a new
   background task.
+
+### claude.ai — rerun after fixes, 2026-12-19 (night)
+
+The 5 half/partial prompts were root-caused and fixed in commit
+`85c22a7` ("Step 17 eval fixes: price in find_products,
+open_order_form, structured not_a_member"), the Step 17 Worker
+was redeployed, and the `learn-mcp-step-17` connector was
+removed and re-added in claude.ai so the new tool list loaded.
+Only the 5 affected prompts were rerun, same wording as the
+first run:
+
+Fixes applied:
+
+- #6: `find_products` now selects and returns `unit_price`.
+- #8: new read-only `open_order_form` tool opens the order-form
+  widget standalone without creating an order (tool count
+  29 → 30).
+- #15: `remove_member` for a non-member now returns a structured
+  `not_a_member` result instead of a generic tool failure; the
+  sealed two-call confirmation path is unchanged.
+- #22 / #26: `submit_draft`, `generate_sales_report` and
+  `get_report_status` descriptions now steer the model to call
+  the right tool (always submit via the tool; generate means a
+  NEW background task, never reuse via status).
+
+| # | Prompt | Result (rerun) | Note |
+|---|--------|----------------|------|
+| 6 | What rice products do we sell and at what price? | PASS | Basmati Rice 5kg with unit price 1,450 returned |
+| 8 | Open the order form so I can type an order myself | PASS | `open_order_form` called, form opened, no order created |
+| 15 | Remove bilal@example.com from the company | PASS | Clean structured not-a-member answer, nothing removed, no generic failure |
+| 22 | Submit my draft as a real order | PASS | `submit_draft` called; server returned clean empty-draft error, no order created |
+| 26 | Generate the 2025 sales report as a background task | PASS | New report run created, computed and waiting for admin approval; totals 351,160 / 75 orders / 334 units |
+
+**Final claude.ai result after fixes: 30 / 30** (25 PASS on the
+first run + 5 PASS on rerun). The first-run table above is kept
+unchanged as the honest record of what happened before the fixes.
 
 Claude Desktop and ChatGPT manual passes are **NOT RUN** yet.
 

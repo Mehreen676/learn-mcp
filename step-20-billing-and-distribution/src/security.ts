@@ -78,6 +78,7 @@ export const TOOL_SCOPES: Record<string, ToolScope> = {
 	list_orders: "mcp:read",
 	get_sales_summary: "mcp:read",
 	create_order: "mcp:write",
+	open_order_form: "mcp:read",
 	list_company_members: "mcp:admin",
 	list_my_companies: "mcp:read",
 	get_company_settings: "mcp:read",

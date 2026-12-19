@@ -47,6 +47,8 @@ export interface ProductMatch {
 	productId: string;
 	name: string;
 	description: string;
+	/** Current catalog price (products.unit_price), in the company's currency. */
+	unitPrice: number;
 	similarity: number;
 }
 
@@ -91,7 +93,7 @@ const SEARCH_POLICY_SQL = `SELECT document_id AS document, line, content AS text
 	ORDER BY embedding <=> $2::vector
 	LIMIT 3`;
 
-const FIND_PRODUCTS_SQL = `SELECT product_id, name, description,
+const FIND_PRODUCTS_SQL = `SELECT product_id, name, description, unit_price::float8 AS unit_price,
 		1 - (description_embedding <=> $2::vector) AS similarity
 	FROM products
 	WHERE org_id = $1 AND description_embedding IS NOT NULL
@@ -102,7 +104,7 @@ const FIND_PRODUCTS_SQL = `SELECT product_id, name, description,
 export const SEARCH_SQL: string[] = [SEARCH_POLICY_SQL, FIND_PRODUCTS_SQL];
 
 type PassageRow = { document: string; line: number; text: string; similarity: number | string };
-type ProductRow = { product_id: string; name: string; description: string | null; similarity: number | string };
+type ProductRow = { product_id: string; name: string; description: string | null; unit_price: number | string; similarity: number | string };
 
 function roundSimilarity(value: number | string): number {
 	return Math.round(Number(value) * 1000) / 1000;
@@ -153,6 +155,7 @@ export async function findProducts(
 			// A product seeded without description text has NULL here; the
 			// output schema promises a string, so never emit null.
 			description: row.description ?? "",
+			unitPrice: Number(row.unit_price),
 			similarity: roundSimilarity(row.similarity),
 		}))
 		.filter((product) => product.similarity >= SIMILARITY_THRESHOLD);

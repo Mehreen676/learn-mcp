@@ -66,9 +66,10 @@ describe("token audience / issuer / expiry", () => {
 
 describe("scopes per tool", () => {
 	it("every tool has a least-privilege scope", () => {
-		expect(Object.keys(TOOL_SCOPES)).toHaveLength(42);
+		expect(Object.keys(TOOL_SCOPES)).toHaveLength(43);
 		expect(TOOL_SCOPES.remove_member).toBe("mcp:admin");
 		expect(TOOL_SCOPES.create_order).toBe("mcp:write");
+		expect(TOOL_SCOPES.open_order_form).toBe("mcp:read");
 		expect(TOOL_SCOPES.list_orders).toBe("mcp:read");
 	});
 	it("a read-only token cannot write or administer", () => {

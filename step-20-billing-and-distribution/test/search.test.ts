@@ -180,6 +180,8 @@ describe("find_products", () => {
 			const result = await findProducts(exec, org, embedder, "something for keeping vaccines cold");
 			expect(result.abstained).toBe(false);
 			expect(result.products[0]!.name).toBe("Insulated Cold Storage Box");
+			// Eval 6 fix: the catalog price rides along with the match.
+			expect(result.products[0]!.unitPrice).toBeGreaterThan(0);
 		}
 		// The product exists in both catalogs, but each search ran in its
 		// own tenant transaction: the ids are company-specific.

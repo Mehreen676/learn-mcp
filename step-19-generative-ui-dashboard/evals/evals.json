@@ -49,12 +49,12 @@
   "readOnly": false
  },
  {
-  "expectedTool": "create_order",
+  "expectedTool": "open_order_form",
   "expectedWidget": "order-form",
   "id": 8,
-  "note": "widget flow",
+  "note": "widget flow; opens form, creates no order",
   "prompt": "Open the order form so I can type an order myself",
-  "readOnly": false
+  "readOnly": true
  },
  {
   "expectedTool": "search_sales_policy",

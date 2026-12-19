@@ -728,6 +728,14 @@ const CreateOrderOutput = z.object({
 		.describe("Step 15 events written with this order (order.created, and sales.threshold_reached when the month crossed the company threshold)."),
 });
 
+// Eval 8 fix (2026-12-19): the order form must open on its own,
+// without creating a dummy order first.
+const OpenOrderFormOutput = z.object({
+	companyId: z.string(),
+	formOpened: z.literal(true).describe("The OrderForm widget was opened for the user to type an order themselves."),
+	orderCreated: z.literal(false).describe("No order was created by opening the form; the user submits it themselves."),
+});
+
 const ListCompanyMembersInput = z.object({});
 
 const ListCompanyMembersOutput = z.object({
@@ -845,7 +853,7 @@ const RemoveMemberInput = z.object({
 
 const RemoveMemberOutput = z.object({
 	companyId: z.string(),
-	status: z.enum(["confirmation_required", "removed"]),
+	status: z.enum(["confirmation_required", "removed", "not_a_member"]).describe("'not_a_member' is a clean structured answer, not an error: nobody was removed because that email does not belong to your company."),
 	removedEmail: z.string().nullable(),
 	removedUserId: z.string().nullable(),
 	confirmationToken: z.string().nullable()
@@ -888,6 +896,7 @@ const FindProductsOutput = z.object({
 		productId: z.string(),
 		name: z.string(),
 		description: z.string().describe("The product description the match was made on — cite it when you name the product."),
+		unitPrice: z.number().describe("The product's current catalog price per unit, in the company's currency (see get_company_settings). Always state it when the user asks what something costs."),
 		similarity: z.number(),
 	})).describe("Up to three products from the caller's company's catalog, nearest in meaning first."),
 	abstained: z.boolean().describe("True when no catalog product is close enough in meaning."),
@@ -1840,6 +1849,32 @@ function createServer(identity: Identity): McpServer {
 		},
 	);
 
+	registerAppTool(
+		server,
+		"open_order_form",
+		{
+			title: "Open the order form",
+			description:
+				"Open the interactive OrderForm widget so the user can type and submit an order themselves. " +
+				"Use this whenever the user asks to open/show the order form or wants to enter an order manually. " +
+				"Opening the form creates NO order and writes nothing \u2014 never create a dummy order just to show the form; " +
+				"the form itself calls create_order through the host when the user submits it, with the same validation and company scoping. Read-only.",
+			inputSchema: z.object({}),
+			outputSchema: OpenOrderFormOutput,
+			annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+			_meta: { ui: { resourceUri: ORDER_FORM_URI } },
+		},
+		async () => {
+			const denied = scopeError("open_order_form", identity.scopes);
+			if (denied) return toolError(denied);
+			return {
+				content: [{ type: "text" as const, text:
+					"The order form is open. Type the customer id, product id and quantity, then submit \u2014 no order exists until you submit the form." }],
+				structuredContent: { companyId: identity.orgId, formOpened: true as const, orderCreated: false as const },
+			};
+		},
+	);
+
 	server.registerTool(
 		"list_company_members",
 		{
@@ -2107,9 +2142,21 @@ function createServer(identity: Identity): McpServer {
 				.bind(identity.orgId, normalizedEmail)
 				.first<{ membershipId: string; userId: string }>();
 			if (!target) {
-				return toolError(
-					`${normalizedEmail} is not a member of your company, so there is nobody to remove. Use list_company_members to see who belongs to your company.`,
-				);
+				// Clean structured not-found (eval 15, 2026-12-19): the
+				// same answer whether the person exists elsewhere or
+				// nowhere, but NOT a generic tool failure — nothing
+				// went wrong, there is simply nobody to remove.
+				return {
+					content: [{ type: "text" as const, text:
+						`${normalizedEmail} is not a member of your company, so there is nobody to remove. Nothing was removed. Use list_company_members to see who belongs to your company.` }],
+					structuredContent: {
+						companyId: identity.orgId,
+						status: "not_a_member" as const,
+						removedEmail: null,
+						removedUserId: null,
+						confirmationToken: null,
+					},
+				};
 			}
 			if (target.userId === identity.userId) {
 				return toolError(
@@ -2207,7 +2254,8 @@ function createServer(identity: Identity): McpServer {
 			title: "Find products by meaning",
 			description:
 				"Find products in the signed-in user's company's catalog by MEANING, from their descriptions — for example \"something for keeping vaccines cold\" " +
-				"finds the insulated cold storage box even though the query shares few words with the catalog. Return the products you name with their descriptions. " +
+				"finds the insulated cold storage box even though the query shares few words with the catalog. Each match includes its current catalog unitPrice — " +
+				"state the price whenever the user asks what a product costs. Return the products you name with their descriptions and prices. " +
 				"If abstained is true, the catalog doesn't seem to cover it — say so instead of inventing a product. Read-only; only the caller's company is searched.",
 			inputSchema: FindProductsInput,
 			outputSchema: FindProductsOutput,
@@ -2225,7 +2273,7 @@ function createServer(identity: Identity): McpServer {
 			const search = result.value;
 			const text = search.abstained
 				? search.message!
-				: search.products.map((p) => `${p.name} [${p.productId}] (similarity ${p.similarity}) — ${p.description}`).join("\n");
+				: search.products.map((p) => `${p.name} [${p.productId}] — unit price ${p.unitPrice} (similarity ${p.similarity}) — ${p.description}`).join("\n");
 			return {
 				content: [{ type: "text" as const, text }],
 				structuredContent: { companyId: identity.orgId, ...search },
@@ -2405,7 +2453,9 @@ function createServer(identity: Identity): McpServer {
 				"Place the signed-in user's draft order as a real order in their company's sales database: the customer and every product are validated " +
 				"against the caller's own company and priced at their current catalog prices, exactly like create_order, in one transaction. " +
 				"The draft is cleared ONLY after the order is saved — if anything fails validation (unknown customer or product, no database), " +
-				"the draft is kept so the user can fix it and try again. An empty draft is refused. " +
+				"the draft is kept so the user can fix it and try again. An empty draft is refused with a clean error. " +
+				"ALWAYS call this tool when the user asks to submit/place their draft — even if you believe the draft is empty or was just cleared: " +
+				"only the server knows the draft's real state, and its clean refusal is the correct answer, never a refusal from conversation memory. " +
 				"This is a WRITE tool: it counts toward the per-user limit of 20 write-tool calls per minute.",
 			inputSchema: z.object({}),
 			outputSchema: SubmitDraftOutput,
@@ -2583,7 +2633,8 @@ function createServer(identity: Identity): McpServer {
 		{
 			title: "Check a sales report's status",
 			description:
-				"Report a sales-report run's state for your company: running, waiting_approval, published, refused or failed, " +
+				"Report an EXISTING sales-report run's state for your company: running, waiting_approval, published, refused or failed, " +
+				"Only for checking a run id you already have — never as a substitute for generating a report the user asked for (that is generate_sales_report). " +
 				"with the computed summary (year totals by month, product and customer) once it exists. Read-only. " +
 				"A run id from another company answers exactly like a missing one.",
 			inputSchema: GetReportStatusInput,
@@ -2690,7 +2741,9 @@ function createServer(identity: Identity): McpServer {
 		{
 			title: "Generate a sales report (MCP task)",
 			description:
-				"Start a sales report as a long-running MCP task backed by a durable Workflow. Returns a task handle (taskId) right away: " +
+				"Generate a NEW sales report as a long-running background MCP task backed by a durable Workflow. Every call starts a fresh task — " +
+				"never reuse, check or report on an earlier report instead: when the user asks to generate/run a report (even if one already exists), call THIS tool. " +
+				"Returns a task handle (taskId) right away: " +
 				"poll tasks/get (or get_report_status with the same id) until it completes, answer its confirmation with tasks/update if it " +
 				"asks (reports covering more than one year do), or cancel it with tasks/cancel. An admin still publishes the finished report " +
 				"with approve_report. This is a WRITE tool: it counts toward the per-user limit of 20 write-tool calls per minute.",

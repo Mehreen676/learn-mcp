@@ -21,7 +21,7 @@ import "./styles.css";
 
 interface CreateOrderResult {
 	companyId: string;
-	orderId: string;
+	orderId?: string;
 	orderDate: string;
 	customerId: string;
 	customerName: string;
@@ -77,7 +77,9 @@ function OrderForm() {
 		}
 	}
 
-	const confirmation = created ?? data;
+	// open_order_form opens this widget with no order behind it:
+	// only a result carrying a real orderId is a confirmation.
+	const confirmation = created ?? (data?.orderId ? data : null);
 
 	return (
 		<main>
