@@ -175,8 +175,7 @@ Deployed and tested live on 11 Dec 2026.
   `list_recent_events`, all published, newest first. See
   `chatgpt.png`.
 
-**Defence recording (milestone step):** TODO — recording link yahan
-lagana hai (Google Drive, anyone with the link).
+**Defence recording (Step 15):** https://drive.google.com/file/d/14CpgYiECGlftpSveoiFwBxyt1F9mwW3e/view?usp=sharing
 
 ## Reflection (DRAFT — apne alfaz me badalna hai)
 
@@ -186,5 +185,3 @@ lagana hai (Google Drive, anyone with the link).
   fan-out index aur Durable Object ko per-user copy bana kar hal nikala.
 - DRAFT: Agla step khud seekhna hai ke webhook signatures (Standard
   Webhooks HMAC) kese lagate hain.
-
-**Defence recording:** https://drive.google.com/file/d/14CpgYiECGlftpSveoiFwBxyt1F9mwW3e/view?usp=sharing

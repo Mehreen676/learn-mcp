@@ -12,9 +12,7 @@
 ![CI/CD](https://img.shields.io/badge/CI%2FCD-Tests_Gate_Deploys-2088FF?style=for-the-badge)
 ![Tests](https://img.shields.io/badge/Tests-204%2F204_Passed-2ECC71?style=for-the-badge)
 
-**Defence recording:** TODO — Google Drive link (anyone with link),
-under 5 minutes, my own voice: it works, one tool end to end, one
-tenant-isolation decision, one change I made.
+**Defence recording (Step 18):** https://drive.google.com/file/d/1dVuK7foI8VO2PFpdsPqCG5cqltcAtNuJ/view?usp=sharing
 
 ## What I built
 
@@ -110,8 +108,7 @@ units**, September strongest (72,400), November lowest
 (10,800) — and `list_recent_events` returned 0 events,
 matching Claude (`chatgpt.png`).
 
-**Defence recording:** TODO placeholder above — recording link
-to be added here and at the top of this file.
+**Defence recording (Step 18):** https://drive.google.com/file/d/1dVuK7foI8VO2PFpdsPqCG5cqltcAtNuJ/view?usp=sharing
 
 ## Update — 19/20 Dec 2026 (eval fixes redeployed)
 
@@ -123,8 +120,8 @@ redeployed on 19/20 Dec 2026 (commits `7306d2c`, `0ed6043`):
 errors; clearer `submit_draft` / report tool descriptions.
 Tests **204/204** passing. Production redeployed after confirming
 both Worker secrets were set; staging remains defined-not-deployed
-with TODO resource IDs (above), and the defence recording is
-still TODO.
+with TODO resource IDs (above). The defence recording link is
+at the top of this file.
 
 ## Reflection (DRAFT — apne alfaz me badalna hai)
 
@@ -133,6 +130,3 @@ still TODO.
 - DRAFT: Mushkil environments ke resources alag rakhna tha taake
   staging ka data production ko na chhooe.
 - DRAFT: Agla khud seekhna hai gradual rollout aur custom domain.
-
-
-**Defence recording:** https://drive.google.com/file/d/1dVuK7foI8VO2PFpdsPqCG5cqltcAtNuJ/view?usp=sharing
