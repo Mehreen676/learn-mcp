@@ -1060,8 +1060,26 @@ const ClearDraftOutput = z.object({
 	cleared: z.boolean().describe("True — the draft is now empty."),
 });
 
-/** submit_draft returns the created order, exactly like create_order. */
-const SubmitDraftOutput = CreateOrderOutput;
+/**
+ * submit_draft returns the created order, exactly like create_order —
+ * or, when the draft is empty, a clean structured "empty_draft"
+ * answer (not an error, so clients don't label it "failed"; the
+ * order fields are null and nothing was submitted).
+ */
+const SubmitDraftOutput = z.object({
+	companyId: z.string(),
+	status: z.enum(["submitted", "empty_draft"]).describe("'empty_draft' is a clean structured answer, not an error: nothing was submitted and no order was created because the draft has no items — tell the user to add items with add_to_draft first."),
+	orderId: z.string().nullable().describe("The new order's id, or null when the draft was empty."),
+	orderDate: z.string().nullable(),
+	customerId: z.string().nullable(),
+	customerName: z.string().nullable(),
+	items: z.number().nullable().describe("How many order lines the order has, or null when the draft was empty."),
+	total: z.number().nullable().describe("The order total, at the products' current prices, or null when the draft was empty."),
+	eventIds: z
+		.array(z.object({ eventId: z.string(), name: z.enum(EVENT_NAMES) }))
+		.describe("Step 15 events written with this order (empty when the draft was empty)."),
+	message: z.string().nullable().describe("When the draft was empty, what to tell the user; otherwise null."),
+});
 
 // --- Step 15: event tools ------------------------------------------------------
 // subscribe/unsubscribe are WRITE tools (rate-limited); the
@@ -2201,9 +2219,10 @@ function createServer(identity: Identity): McpServer {
 				"Place the signed-in user's draft order as a real order in their company's sales database: the customer and every product are validated " +
 				"against the caller's own company and priced at their current catalog prices, exactly like create_order, in one transaction. " +
 				"The draft is cleared ONLY after the order is saved — if anything fails validation (unknown customer or product, no database), " +
-				"the draft is kept so the user can fix it and try again. An empty draft is refused with a clean error. " +
+				"the draft is kept so the user can fix it and try again. An empty draft returns a clean structured status \"empty_draft\" " +
+				"(not an error): nothing was submitted and no order was created — tell the user to add items with add_to_draft first. " +
 				"ALWAYS call this tool when the user asks to submit/place their draft — even if you believe the draft is empty or was just cleared: " +
-				"only the server knows the draft's real state, and its clean refusal is the correct answer, never a refusal from conversation memory. " +
+				"only the server knows the draft's real state, and its clean answer is the correct one, never a refusal from conversation memory. " +
 				"This is a WRITE tool: it counts toward the per-user limit of 20 write-tool calls per minute.",
 			inputSchema: z.object({}),
 			outputSchema: SubmitDraftOutput,
@@ -2216,12 +2235,32 @@ function createServer(identity: Identity): McpServer {
 			if (!store) return toolError(USER_STATE_NOT_CONFIGURED);
 			const result = await withExecutor(identity, (exec) => submitDraftOrder(exec, identity.orgId, store));
 			if (!result.ok) return toolError(result.message);
-			const order = result.value;
+			if (result.value.status === "empty_draft") {
+				const message =
+					"Your draft order is empty, so nothing was submitted and no order was created. " +
+					"Add at least one item with add_to_draft first, then submit again.";
+				return {
+					content: [{ type: "text" as const, text: message }],
+					structuredContent: {
+						companyId: identity.orgId,
+						status: "empty_draft" as const,
+						orderId: null,
+						orderDate: null,
+						customerId: null,
+						customerName: null,
+						items: null,
+						total: null,
+						eventIds: [],
+						message,
+					},
+				};
+			}
+			const order = result.value.order;
 			await publishEvents((env as StepEnv).EVENTS_QUEUE, identity, order.eventIds);
 			return {
 				content: [{ type: "text" as const, text:
 					`Submitted your draft as order ${order.orderId} for ${order.customerName} on ${order.orderDate}: ${order.items} item(s), total ${order.total}. Your draft is now cleared.` }],
-				structuredContent: { companyId: identity.orgId, ...order },
+				structuredContent: { companyId: identity.orgId, status: "submitted" as const, ...order, message: null },
 			};
 		},
 	);

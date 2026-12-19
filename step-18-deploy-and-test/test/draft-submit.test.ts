@@ -143,9 +143,11 @@ describe("submit_draft end to end", () => {
 		await store.addToDraft({ productId: riceId, quantity: 1 });
 
 		const before = await orderCount(ORG_A);
-		const created = await submitDraftOrder(exec, ORG_A, store);
+		const result = await submitDraftOrder(exec, ORG_A, store);
+		expect(result.status).toBe("submitted");
+		const created = result.status === "submitted" ? result.order : null;
 		expect(created).toMatchObject({ customerName: "Karachi Foods", items: 2, total: 3 * 1450 + 980 });
-		expect(created.orderDate).toBe("2025-12-20");
+		expect(created?.orderDate).toBe("2025-12-20");
 		expect(await orderCount(ORG_A)).toBe(before + 1);
 		// The order is saved — and only now is the draft gone.
 		expect(await store.getDraft()).toBeNull();
@@ -155,9 +157,11 @@ describe("submit_draft end to end", () => {
 		expect(summary.totals.orders).toBe(before + 1);
 	});
 
-	it("an empty draft is refused", async () => {
+	it("an empty draft returns a clean empty_draft result, not an error", async () => {
 		const store = new InMemoryDraftStore();
-		await expect(submitDraftOrder(exec, ORG_A, store)).rejects.toThrow("empty");
+		const before = await orderCount(ORG_A);
+		await expect(submitDraftOrder(exec, ORG_A, store)).resolves.toEqual({ status: "empty_draft" });
+		expect(await orderCount(ORG_A)).toBe(before);
 	});
 
 	it("an unknown customer fails and the draft is KEPT, with no partial rows", async () => {
@@ -205,8 +209,10 @@ describe("submit_draft end to end", () => {
 		const store = new InMemoryDraftStore();
 		await store.addToDraft({ customerId, productId: riceId, quantity: 1 });
 		const created = await submitDraftOrder(exec, ORG_A, store);
-		expect(created.orderId).toMatch(/^ord-/);
-		// The first submit cleared the draft, so the second has nothing to submit.
-		await expect(submitDraftOrder(exec, ORG_A, store)).rejects.toThrow("empty");
+		expect(created.status).toBe("submitted");
+		expect(created.status === "submitted" ? created.order.orderId : "").toMatch(/^ord-/);
+		// The first submit cleared the draft, so the second has
+		// nothing to submit — a clean empty_draft, not an error.
+		await expect(submitDraftOrder(exec, ORG_A, store)).resolves.toEqual({ status: "empty_draft" });
 	});
 });

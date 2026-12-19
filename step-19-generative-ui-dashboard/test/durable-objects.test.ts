@@ -310,11 +310,19 @@ describe("step 11 draft order tools", () => {
 		expect(clearedAgain.isError).not.toBe(true);
 	});
 
-	it("submit_draft with an empty draft is refused, and a draft that fails validation is kept", async () => {
-		// Empty draft: nothing to submit.
+	it("submit_draft with an empty draft answers cleanly, and a draft that fails validation is kept", async () => {
+		// Empty draft: a clean structured answer, NOT an error, so
+		// clients don't label it "failed" (eval 22 rerun).
 		const empty = await callTool("submit_draft", {}, adminToken);
-		expect(empty.isError).toBe(true);
-		expect(resultText(empty)).toContain("empty");
+		expect(empty.isError).not.toBe(true);
+		expect(empty.structuredContent).toMatchObject({
+			status: "empty_draft",
+			orderId: null,
+			total: null,
+			eventIds: [],
+		});
+		expect(resultText(empty)).toContain("nothing was submitted");
+		expect(resultText(empty)).toContain("add_to_draft");
 
 		// This offline suite has no Neon database, so a draft with a
 		// made-up customer fails at the database step — and the draft
