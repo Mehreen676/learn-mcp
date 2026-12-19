@@ -10,14 +10,14 @@
 ![Vitest](https://img.shields.io/badge/Vitest-Workers_Runtime-6E9F18?style=for-the-badge)
 ![Evals](https://img.shields.io/badge/Evals-30_Prompts-6C3483?style=for-the-badge)
 ![CI](https://img.shields.io/badge/CI-GitHub_Actions-2088FF?style=for-the-badge)
-![Tests](https://img.shields.io/badge/Tests-200%2F200_Passed-2ECC71?style=for-the-badge)
+![Tests](https://img.shields.io/badge/Tests-204%2F204_Passed-2ECC71?style=for-the-badge)
 
 ## What I built
 
 Step 16's server as its own Worker `learn-mcp-step-17`, with the
 proof and visibility layer:
 
-- **Tests**: 200 passing, Vitest in the
+- **Tests**: 204 passing, Vitest in the
   Workers runtime with real D1/KV/DO bindings, PGlite for the
   database layer, cross-tenant isolation suite included. What
   each layer catches: unit tests catch broken logic, Workers
@@ -28,10 +28,10 @@ proof and visibility layer:
   prompts with expected tool/widget; `npm run evals` runs the
   choice-only automated pass through the Claude API (needs a paid
   Anthropic API key — not run yet, recorded honestly in
-  `evals/RESULTS.md`); the manual pass table for claude.ai +
-  ChatGPT in the same file is still TODO (0/30 recorded — the
-  no-credits fallback is not yet satisfied), plus the tool-overlap
-  review. The runner exits non-zero on missing credentials, API
+  `evals/RESULTS.md`); the manual claude.ai pass is recorded in
+  the same file (see Update — 19 Dec 2026 below), plus the
+  tool-overlap review. ChatGPT and Claude Desktop manual passes
+  are still TODO. The runner exits non-zero on missing credentials, API
   errors, or a below-threshold pass — it never silently succeeds.
 - **Observability**: one structured JSON log line per tool call
   (tool, org, user, duration, result — never arguments/secrets),
@@ -68,7 +68,7 @@ After undoing: `Architecture check passed (6 rules).`
 
 ## Roman Urdu me samajh
 
-Ab server ke paas saboot hai ke wo sahi kaam karta hai: 200 tests,
+Ab server ke paas saboot hai ke wo sahi kaam karta hai: 204 tests,
 30 eval sawal jo check karte hain ke model sahi tool chunta hai,
 aur har tool call ka record log me. Architecture ke usool likhe hue
 hain aur ek script har change ko check karti hai — agar koi galti
@@ -86,7 +86,8 @@ se boundary cross kare to CI wahin rok deta hai.
 - Secrets: `BETTER_AUTH_SECRET`, `CONFIRMATION_SECRET`.
 - CI workflow is at repo root `.github/workflows/step-17-ci.yml`
   (push this commit so GitHub runs it; screenshot the green run).
-- Manual eval pass in claude.ai + ChatGPT, fill `evals/RESULTS.md`.
+- Manual eval pass: claude.ai done (19 Dec 2026, below);
+  ChatGPT + Claude Desktop still TODO.
 
 ## Update — 12 Dec 2026
 
@@ -117,6 +118,33 @@ items **30 days, full refund** (returns document, line 1), opened
 month); return policy answer: unopened items **30 days, full
 refund** (returns document, line 1), opened 14 days
 unused/original packaging. Evidence: `chatgpt.png`.
+
+## Update — 19 Dec 2026 (manual evals + fixes)
+
+Manual eval pass run in claude.ai on 19 Dec 2026, all 30 prompts.
+First run: **25/30 PASS**, 2 half-fails (#6 product price not
+returned, #8 order form could not open on its own) and 3 partials
+(#15 non-member removal failed with a generic error, #22 empty
+draft refused from memory without calling the tool, #26 existing
+report status shown instead of a new background task). Recorded
+honestly in `evals/RESULTS.md`.
+
+Fixes made and tested (204/204): `find_products` now returns the
+unit price; new read-only `open_order_form` tool opens the order
+form without creating an order (**29 → 30 tools**);
+`remove_member` on a non-member returns a structured
+`not_a_member` result instead of an error; `submit_draft` on an
+empty draft returns a structured `empty_draft` result instead of
+an error; `submit_draft` / `generate_sales_report` /
+`get_report_status` descriptions now steer the model to call the
+right tool. Redeployed the same night, connector reconnected, and
+the 5 affected prompts rerun: **5/5 PASS** (#6 price 1,450 shown,
+#8 form opened with no order created, #15 clean not-a-member
+answer, #22 tool called with a clean empty-draft answer, #26 new
+report run waiting for approval). Final claude.ai result:
+**30/30 PASS** (25 first run + 5 rerun). ChatGPT and Claude
+Desktop manual passes are still TODO; the automated API pass is
+still not run (paid key).
 
 ## Reflection (DRAFT — apne alfaz me badalna hai)
 

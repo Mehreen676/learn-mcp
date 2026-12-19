@@ -9,7 +9,7 @@
 ![Step 19](https://img.shields.io/badge/Step_19-Generative_UI_Dashboard-6C3483?style=for-the-badge)
 ![Intent](https://img.shields.io/badge/Intent_Over-Navigation-6C3483?style=for-the-badge)
 ![Widgets](https://img.shields.io/badge/Widgets-KPI_+_Chart_+_Table-6C3483?style=for-the-badge)
-![Tests](https://img.shields.io/badge/Tests-189%2F189_Passed-2ECC71?style=for-the-badge)
+![Tests](https://img.shields.io/badge/Tests-201%2F201_Passed-2ECC71?style=for-the-badge)
 
 ## Kya banaya (Roman Urdu me)
 
@@ -38,11 +38,12 @@ signed-in company ka data dikha sakta hai.
 - **Skill update**: monthly-sales-review ab review ki shuruaat
   `show_dashboard` (monthly_trend) se karne ko kehta hai.
 - **Evals**: `evals/dashboard-evals.json` me 20 prompts, har ek
-  ke expected tool/intent/widget; main eval set 31 prompts ka ho
+  ke expected tool/intent/widget; main eval set 32 prompts ka ho
   gaya (har tool kam az kam ek dafa cover).
 - Baqi sab Step 18 jaisa: auth, multi-tenancy + RLS, semantic
   search, skills, Durable Objects, queues, workflows/tasks,
-  events, security hardening, observability. Kul **30 tools**.
+  events, security hardening, observability. Kul **31 tools**
+  (`open_order_form` samet, 19 Dec 2026 update neeche).
 
 ## Account-side setup (deploy ke waqt)
 
@@ -66,16 +67,27 @@ signed-in company ka data dikha sakta hai.
   alag dashboard widgets.
 - **Claude test PASS (16 Dec 2026):** overview dashboard
   351,160 / 75 / 334, September strongest; forecast dashboard
-  estimate 14,120/month (mean of last 3 months), 30 tools.
+  estimate 14,120/month (mean of last 3 months), 30 tools us waqt.
 - **ChatGPT test PASS (16 Dec 2026):** overview + forecast
   dashboards, same totals 351,160 / 75 / 334, forecast
   estimate 14,120/month.
 
 ## Tests
 
-189/189 pass (Step 18 ke 185 + dashboard ke 4 naye tests:
-overview blocks, alag intent alag screen, forecast average +
-estimate label, khaali data par safe dashboard).
+189/189 pass at build (Step 18 ke 185 + dashboard ke 4 naye
+tests: overview blocks, alag intent alag screen, forecast average
++ estimate label, khaali data par safe dashboard). Baad ke audit
+aur eval fixes ke baad **201/201 pass** (19 Dec 2026).
+
+## Update — 19/20 Dec 2026 (eval fixes redeployed)
+
+Step 17 manual-eval fixes is step me bhi lagaye aur redeploy
+kiye (commits `7306d2c`, `0ed6043`): `find_products` ab unit price
+bhi deta hai; naya read-only `open_order_form` tool (**30 → 31
+tools**); `not_a_member` aur `empty_draft` par generic error ki
+jagah saaf structured jawab; `submit_draft` / report tools ki
+descriptions saaf. Tests **201/201**. Worker secrets confirm karke
+redeploy kiya.
 
 ## Reflection (DRAFT — apne alfaaz me badalna hai)
 

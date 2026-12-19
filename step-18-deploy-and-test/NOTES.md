@@ -10,7 +10,7 @@
 ![Milestone](https://img.shields.io/badge/🎓_Milestone-Defence_Step-C0392B?style=for-the-badge)
 ![Environments](https://img.shields.io/badge/Environments-Staging_+_Production-6C3483?style=for-the-badge)
 ![CI/CD](https://img.shields.io/badge/CI%2FCD-Tests_Gate_Deploys-2088FF?style=for-the-badge)
-![Tests](https://img.shields.io/badge/Tests-200%2F200_Passed-2ECC71?style=for-the-badge)
+![Tests](https://img.shields.io/badge/Tests-204%2F204_Passed-2ECC71?style=for-the-badge)
 
 **Defence recording:** TODO — Google Drive link (anyone with link),
 under 5 minutes, my own voice: it works, one tool end to end, one
@@ -92,7 +92,7 @@ Tests **185/185** passed (one run showed 184/185 with a single
 test timeout on a slow laptop; rerun passed).
 
 Claude connector `learn-mcp-step-18` is **Connected** in claude.ai
-with **29 tools**.
+with **29 tools** at that time.
 
 **Claude test PASS (13 Dec 2026):** in claude.ai,
 `get_sales_summary` returned the seeded 2025 totals —
@@ -112,6 +112,19 @@ matching Claude (`chatgpt.png`).
 
 **Defence recording:** TODO placeholder above — recording link
 to be added here and at the top of this file.
+
+## Update — 19/20 Dec 2026 (eval fixes redeployed)
+
+The Step 17 manual-eval fixes were carried into this step and
+redeployed on 19/20 Dec 2026 (commits `7306d2c`, `0ed6043`):
+`find_products` returns the unit price; new read-only
+`open_order_form` tool (**29 → 30 tools**); structured
+`not_a_member` and `empty_draft` results instead of generic
+errors; clearer `submit_draft` / report tool descriptions.
+Tests **204/204** passing. Production redeployed after confirming
+both Worker secrets were set; staging remains defined-not-deployed
+with TODO resource IDs (above), and the defence recording is
+still TODO.
 
 ## Reflection (DRAFT — apne alfaz me badalna hai)
 

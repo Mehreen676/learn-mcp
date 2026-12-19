@@ -8,7 +8,7 @@
 ![Hackathon](https://img.shields.io/badge/🏆_FDE_Hackathon-Pakistan-6C3483?style=for-the-badge)
 ![Step 21](https://img.shields.io/badge/Step_21-Capstone-6C3483?style=for-the-badge)
 ![Product](https://img.shields.io/badge/Stockroom-Inventory-2E86C1?style=for-the-badge)
-![Tests](https://img.shields.io/badge/Tests-212%2F212_Passed-2ECC71?style=for-the-badge)
+![Tests](https://img.shields.io/badge/Tests-231%2F231_Passed-2ECC71?style=for-the-badge)
 
 ## What I built
 
@@ -20,7 +20,7 @@ pragmatically on my step-20 skeleton (copied per AGENTS.md
 dist/.dev.vars skipped, Worker renamed `learn-mcp-step-21`, queues
 and Workflow renamed `learn-mcp-step-21-*`, at deploy the Cloudflare Free D1 limit was full, so Step 19's D1/KV were reused (see Honest TODOs)). Auth, tenancy, security,
 billing, events, skills, widgets and the full test suite carry
-over working; the inventory domain is added on top. 42 tools total (incl. admin-only adjust_stock / create_supplier / create_product; migration 0014 grants must be applied before deploying those).
+over working; the inventory domain is added on top. 43 tools total (incl. admin-only adjust_stock / create_supplier / create_product and read-only open_order_form; migration 0014 grants were applied to shared + dedicated Neon databases on 19/20 Dec 2026 before redeploying those tools — see Update below).
 
 - **Data (migration `0013_inventory.sql`, additive):** the existing
   `products` catalog gains `sku`, `unit`, `reorder_point`,
@@ -36,7 +36,9 @@ over working; the inventory domain is added on top. 42 tools total (incl. admin-
 - **Tools (annotations, Zod schemas, recoverable errors,
   tenant-scoped, no company/user id input):** `list_products`,
   `get_stock_levels`, `list_suppliers`, `create_purchase_order`,
-  `list_purchase_orders`, `receive_delivery`, `low_stock_report`.
+  `list_purchase_orders`, `receive_delivery`, `low_stock_report`,
+  plus admin-only `adjust_stock`, `create_supplier`,
+  `create_product` (live since the 19/20 Dec 2026 redeploy below).
   Writes are rate-limited, scope-checked, usage-checked (billing)
   and audit-logged; PO + lines and delivery + stock + ledger each
   commit in ONE transaction or not at all.
@@ -56,13 +58,13 @@ over working; the inventory domain is added on top. 42 tools total (incl. admin-
 
 | Core row | In this capstone |
 |---|---|
-| Remote server, good tools | Workers + Streamable HTTP `/mcp`; 7 inventory tools with annotations/recoverable errors on the 32 carried tools |
+| Remote server, good tools | Workers + Streamable HTTP `/mcp`; 10 inventory/catalog tools with annotations/recoverable errors on the 33 carried tools |
 | Sign-in, many companies | Better Auth + D1 organization plugin; roles member/admin (staff/manager split inside inventory is future work — see limits) |
 | Tenant isolation everywhere | Shared tables + forced RLS, per-company settings/KV/DO/queue/event scoping, cross-tenant suites incl. new inventory tests |
 | Business data | Products/stock/suppliers/POs/movements in Neon, 3NF, org_id-first keys (migration 0013) |
 | Screens in the chat | Stock table, PO card, KPI dashboard widgets (above) |
 | Safe against attack | SECURITY.md threat model updated for inventory (risks 12–17), token audience checks, least-privilege scopes, sealed confirmations (carried), injection test on supplier/order notes |
-| Proven and observable | Unit/integration tests in Workers + PGlite, `evals/inventory-evals.json` (25 prompts), structured tool-call logs/traces (carried) |
+| Proven and observable | Unit/integration tests in Workers + PGlite, `evals/inventory-evals.json` (28 prompts), structured tool-call logs/traces (carried) |
 | Production | Staging + production envs in wrangler.jsonc, CI workflow (`.github/workflows/step-21-cicd.yml`), RELEASE.md checklist with rollback (carried from steps 18–20) |
 | A price | Monthly price + costs below and in CLIENT.md |
 
@@ -270,9 +272,26 @@ abhi nahi hua, koi jhoota client nahi banaya.
 - **Claude PASS 17 Dec 2026** (`claude.png`): same prompt, tool
   `get_stock_levels`, same stock table with Basmati Rice LOW.
 
+## Update — 19/20 Dec 2026 (eval fixes + migration 0014 live)
+
+The Step 17 manual-eval fixes were carried into this step and
+redeployed on 19/20 Dec 2026 (commits `7306d2c`, `0ed6043`):
+`find_products` returns the unit price; new read-only
+`open_order_form` tool; structured `not_a_member` and
+`empty_draft` results instead of generic errors; clearer
+`submit_draft` / report tool descriptions. Neon migration
+`0014_catalog_maintenance_grants.sql` was applied to both the
+shared and dedicated databases before redeploying, so
+`adjust_stock`, `create_supplier` and `create_product` are now
+live on the deployed Worker. **43 tools total.** Tests
+**231/231** passing. Worker redeployed after confirming both
+secrets were set. Defence recording, demo video, client
+interview/acceptance, Stripe test purchase and the inventory
+eval runs are still TODO below — none are claimed here.
+
 ## Honest TODOs
 
-- [ ] Run `evals/inventory-evals.json` (25 prompts) in claude.ai,
+- [ ] Run `evals/inventory-evals.json` (28 prompts) in claude.ai,
   Claude Desktop and ChatGPT; record results here.
 - [ ] **Milestone defence recording (Step 21, up to 10 min):**
   TODO — record in my own voice (it works, one tool end to end,

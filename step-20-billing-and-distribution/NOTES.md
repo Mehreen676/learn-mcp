@@ -9,7 +9,7 @@
 ![Step 20](https://img.shields.io/badge/Step_20-Billing_+_Distribution-6C3483?style=for-the-badge)
 ![Plans](https://img.shields.io/badge/Plans-Free_·_Pro_·_Team-6C3483?style=for-the-badge)
 ![Stripe](https://img.shields.io/badge/Stripe-Checkout_+_Webhooks-635BFF?style=for-the-badge)
-![Tests](https://img.shields.io/badge/Tests-202%2F202_Passed-2ECC71?style=for-the-badge)
+![Tests](https://img.shields.io/badge/Tests-218%2F218_Passed-2ECC71?style=for-the-badge)
 
 ## What I built
 
@@ -54,7 +54,8 @@ billing and directory-submission materials:
   reviewer test-account plan, screenshots list. ChatGPT listing
   setting: `BILLING_SHOW_UPGRADE_LINK=false` keeps the limits but
   drops the upgrade link/promotion (OpenAI commerce rules).
-- **Tests**: 202/202 passing, including 17 new billing tests —
+- **Tests**: 218/218 passing after later audit/eval fixes
+  (202/202 at build, including 17 new billing tests) —
   non-admin refused; session-for-A cannot change B even with
   metadata naming B; duplicate event applied once; older event
   ignored; 20 concurrent calls cannot pass a limit of 5 (real
@@ -97,6 +98,18 @@ account ka plan tayyar hai.
   Claude called `learn-mcp-step-20 · get_my_plan` and returned
   Free plan, status active, usage 0 of 1,000 tool calls for
   2026-12, with the plan table (Free current, Pro $19/month).
+
+## Update — 19/20 Dec 2026 (eval fixes redeployed)
+
+The Step 17 manual-eval fixes were carried into this step and
+redeployed on 19/20 Dec 2026 (commits `7306d2c`, `0ed6043`):
+`find_products` returns the unit price; new read-only
+`open_order_form` tool (**32 → 33 tools**); structured
+`not_a_member` and `empty_draft` results instead of generic
+errors; clearer `submit_draft` / report tool descriptions.
+Tests **218/218** passing. Worker redeployed after confirming
+both secrets were set. Stripe test-mode purchase is still TODO
+(below) — no purchase has been made or claimed.
 
 ## Honest TODOs (Stripe — abhi baqi hai)
 
