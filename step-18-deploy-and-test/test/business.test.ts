@@ -252,6 +252,13 @@ describe("list_orders", () => {
 		expect(new Set(seen).size).toBe(75);
 	});
 
+	it("returns newest orders first", async () => {
+		const page = await listOrders(exec, ORG_A, { limit: 10 });
+		const dates = page.orders.map((o) => o.order_date);
+		expect(dates).toEqual([...dates].sort().reverse());
+		expect(dates[0]!.startsWith("2025-12")).toBe(true);
+	});
+
 	it("respects the date-range and customer filters", async () => {
 		const january = await listOrders(exec, ORG_A, {
 			limit: 50, fromDate: "2025-01-01", toDate: "2025-01-31",

@@ -46,6 +46,20 @@ export interface CompanyPlaybook {
 	signOffSteps: string;
 }
 
+/** How text fields in a playbook patch are applied. */
+export type PlaybookUpdateMode = "append" | "replace";
+
+/**
+ * A playbook patch. Text fields APPEND by default: adding one new
+ * rule must never silently erase the company's existing terms, and
+ * the caller does not need to read the current text first. Pass
+ * mode: "replace" only when the admin explicitly wants the given
+ * text to become the whole field.
+ */
+export type CompanyPlaybookPatch = Partial<CompanyPlaybook> & {
+	mode?: PlaybookUpdateMode;
+};
+
 export interface CompanyPlaybookBundle {
 	settings: CompanySettings;
 	playbook: CompanyPlaybook;
@@ -137,6 +151,25 @@ export async function getCompanyPlaybook(
 }
 
 /**
+ * Append one rule/line to existing playbook text, preserving what is
+ * already there. Blank additions change nothing; an addition that is
+ * already present (same line, ignoring case and surrounding space,
+ * or already contained verbatim) is not duplicated.
+ */
+export function appendPlaybookText(existing: string, addition: string): string {
+	const add = addition.trim();
+	if (!add) return existing;
+	const current = existing.trim();
+	if (!current) return add;
+	const normalise = (value: string) => value.trim().toLowerCase();
+	const lines = current.split("\n").map(normalise);
+	if (lines.includes(normalise(add)) || current.includes(add)) {
+		return existing;
+	}
+	return `${current}\n${add}`;
+}
+
+/**
  * update_company_playbook's write path (the tool checks the admin
  * role before calling this): validate, merge the patch over the
  * current bundle, upsert the company's own row inside forTenant,
@@ -146,7 +179,7 @@ export async function getCompanyPlaybook(
 export async function updateCompanyPlaybook(
 	exec: QueryExecutor,
 	ctx: TenantContext,
-	patch: Partial<CompanyPlaybook>,
+	patch: CompanyPlaybookPatch,
 	cache: SettingsCache | null,
 ): Promise<CompanyPlaybook> {
 	if (
@@ -165,12 +198,32 @@ export async function updateCompanyPlaybook(
 			);
 		}
 	}
+	const mode = patch.mode ?? "append";
+	if (mode !== "append" && mode !== "replace") {
+		throw new ToolDataError('mode must be "append" or "replace".');
+	}
 	const current = await readCompanyPlaybook(exec, ctx);
+	const applyText = (existing: string, value: string | undefined): string =>
+		value === undefined
+			? existing
+			: mode === "replace"
+				? value
+				: appendPlaybookText(existing, value);
 	const next: CompanyPlaybook = {
 		salesTarget: patch.salesTarget ?? current.playbook.salesTarget,
-		productTerms: patch.productTerms ?? current.playbook.productTerms,
-		signOffSteps: patch.signOffSteps ?? current.playbook.signOffSteps,
+		productTerms: applyText(current.playbook.productTerms, patch.productTerms),
+		signOffSteps: applyText(current.playbook.signOffSteps, patch.signOffSteps),
 	};
+	for (const [field, value] of [
+		["productTerms", next.productTerms],
+		["signOffSteps", next.signOffSteps],
+	] as const) {
+		if (value.length > PLAYBOOK_TEXT_LIMIT) {
+			throw new ToolDataError(
+				`${field} would exceed ${PLAYBOOK_TEXT_LIMIT} characters after appending; shorten the new text or use mode "replace" to set the whole field.`,
+			);
+		}
+	}
 	await forTenant(exec, ctx.orgId, async (tx) => {
 		await tx.query(
 			`INSERT INTO company_settings (org_id, sales_target, product_terms, sign_off_steps, updated_at, updated_by)

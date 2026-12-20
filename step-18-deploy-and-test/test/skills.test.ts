@@ -265,6 +265,38 @@ describe("update_company_playbook's write path", () => {
 		expect(bText).toContain("Net-15");
 	});
 
+	it("append mode (the default) preserves existing terms and does not duplicate a rule", async () => {
+		const rule = "Always offer a bulk discount above 100 units.";
+		const appended = await updateCompanyPlaybook(
+			exec,
+			ctxA,
+			{ productTerms: rule },
+			cache,
+		);
+		// Existing terms from the earlier update survive the append.
+		expect(appended.productTerms).toContain("Aardvark Wholesale terms");
+		expect(appended.productTerms).toContain(rule);
+
+		const again = await updateCompanyPlaybook(
+			exec,
+			ctxA,
+			{ productTerms: rule, mode: "append" },
+			cache,
+		);
+		expect(again.productTerms.split(rule)).toHaveLength(2);
+	});
+
+	it("replace mode sets the whole field, dropping the old text", async () => {
+		const replaced = await updateCompanyPlaybook(
+			exec,
+			ctxA,
+			{ productTerms: "Replacement terms only.", mode: "replace" },
+			cache,
+		);
+		expect(replaced.productTerms).toBe("Replacement terms only.");
+		expect(replaced.productTerms).not.toContain("Aardvark");
+	});
+
 	it("rejects an over-long playbook text and a negative target", async () => {
 		await expect(
 			updateCompanyPlaybook(exec, ctxA, { productTerms: "x".repeat(2001) }, cache),

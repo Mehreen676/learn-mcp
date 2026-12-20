@@ -464,9 +464,9 @@ const LIST_ORDERS_SQL = `SELECT o.order_id, o.order_date::text AS order_date,
 		AND ($5::text IS NULL OR EXISTS (
 			SELECT 1 FROM order_items f
 			WHERE f.org_id = o.org_id AND f.order_id = o.order_id AND f.product_id = $5))
-		AND ($6::date IS NULL OR (o.order_date, o.order_id) > ($6::date, $7::text))
+		AND ($6::date IS NULL OR (o.order_date, o.order_id) < ($6::date, $7::text))
 	GROUP BY o.order_id, o.order_date, o.customer_id, c.name
-	ORDER BY o.order_date ASC, o.order_id ASC
+	ORDER BY o.order_date DESC, o.order_id DESC
 	LIMIT $8`;
 
 BUSINESS_SQL.push(LIST_ORDERS_SQL);

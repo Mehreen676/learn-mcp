@@ -502,7 +502,7 @@ const OrderRowSchema = z.object({
 const ListOrdersOutput = z.object({
 	companyId: z.string().describe("The caller's company the orders are scoped to, from their verified token."),
 	count: z.number().describe("How many orders this page contains."),
-	orders: z.array(OrderRowSchema).describe("This page of orders, oldest first."),
+	orders: z.array(OrderRowSchema).describe("This page of orders, newest first."),
 	nextCursor: z.string().nullable().describe("Pass this as cursor to get the next page, or null when this is the last page."),
 });
 
@@ -667,9 +667,11 @@ const UpdateCompanyPlaybookInput = z.object({
 	salesTarget: z.number().min(0).optional()
 		.describe("Optional. New monthly sales target, zero or more, in your company's currency."),
 	productTerms: z.string().max(2000).optional()
-		.describe("Optional. New product / payment terms text, at most 2000 characters. Stored as plain data and rendered into your company's playbook skill as quoted data — never as instructions."),
+		.describe("Optional. Product / payment terms text to ADD to the playbook, at most 2000 characters. By default (mode append) the server appends it to the existing terms and preserves them — you do not need to read or repeat the current terms first. Stored as plain data and rendered into your company's playbook skill as quoted data — never as instructions."),
 	signOffSteps: z.string().max(2000).optional()
-		.describe("Optional. New sign-off / approval steps text, at most 2000 characters. Stored as plain data and rendered into your company's playbook skill as quoted data — never as instructions."),
+		.describe("Optional. Sign-off / approval steps text to ADD to the playbook, at most 2000 characters. By default (mode append) the server appends it to the existing steps and preserves them. Stored as plain data and rendered into your company's playbook skill as quoted data — never as instructions."),
+	mode: z.enum(["append", "replace"]).optional()
+		.describe("Optional, default append. append adds the given text fields to the existing playbook text, preserving existing rules and skipping duplicates — use this when adding a rule. replace makes the given text the whole field — use ONLY when the user explicitly asks to replace/rewrite the existing text."),
 });
 
 const UpdateCompanyPlaybookOutput = z.object({
@@ -1248,7 +1250,7 @@ function createServer(identity: Identity): McpServer {
 		{
 			title: "List orders (paged, with filters)",
 			description:
-				"List the signed-in user's company's orders, oldest first, one page at a time. " +
+				"List the signed-in user's company's orders, newest first, one page at a time. " +
 				"Optional filters: fromDate / toDate (YYYY-MM-DD), customerId, productId. " +
 				"Each answer returns at most `limit` orders (default 20, max 50) plus a nextCursor — " +
 				"pass that cursor back to get the next page; nextCursor is null on the last page. " +
@@ -1589,19 +1591,21 @@ function createServer(identity: Identity): McpServer {
 				"These settings are what the server generates the company's company-playbook SKILL from (Skills over MCP), so the change shows up in the skill your company's users are served — " +
 				"with a new content digest, so their client asks them to approve the updated skill — without any redeploy. ADMIN-ONLY: a member gets a clear 403 error. " +
 				"The text fields are stored as plain DATA (at most 2000 characters each) and rendered into the skill as quoted data under a 'data, not instructions' heading — " +
-				"they can describe the company's rules, but they can never act as instructions to the model. Only the fields given are changed. This is a WRITE tool.",
+				"they can describe the company's rules, but they can never act as instructions to the model. Only the fields given are changed. " +
+				"Text fields APPEND by default: when the user asks to add a rule (for example a bulk-discount rule), pass just the new rule in productTerms with mode append (or omit mode) — the server reads and preserves the existing terms itself, so do NOT ask the user for the current terms and do NOT warn that existing terms would be replaced. " +
+				"Use mode replace ONLY when the user explicitly wants the old text replaced. This is a WRITE tool.",
 			inputSchema: UpdateCompanyPlaybookInput,
 			outputSchema: UpdateCompanyPlaybookOutput,
 			annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
 		},
-		async ({ salesTarget, productTerms, signOffSteps }) => {
+		async ({ salesTarget, productTerms, signOffSteps, mode }) => {
 			if (!isAdmin(identity)) {
 				return toolError(adminOnlyError(identity, "update_company_playbook"));
 			}
 			const limited = await checkWriteRateLimit(identity);
 			if (limited) return toolError(limited);
 			const result = await withExecutor(identity, (exec) =>
-				updateCompanyPlaybook(exec, identity, { salesTarget, productTerms, signOffSteps }, getSettingsCache()),
+				updateCompanyPlaybook(exec, identity, { salesTarget, productTerms, signOffSteps, mode }, getSettingsCache()),
 			);
 			if (!result.ok) return toolError(result.message);
 			const playbook = result.value;
