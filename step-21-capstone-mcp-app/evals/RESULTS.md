@@ -1,39 +1,73 @@
-# Eval results
+# Step 21 Inventory Eval Results — Mehreen Asghar Ali
 
-30 prompts in `evals.json`, each with the expected tool (and widget
-where one should appear). Two ways to run:
+28 prompts in `inventory-evals.json` (README says 25; prompts 26–28 cover
+the newer `adjust_stock`, `create_supplier` and `create_product` tools).
+Manual pass against the deployed server
+`https://learn-mcp-step-21.mehreen6766.workers.dev/mcp`.
 
-1. **Automated (choice-only):** `npm run evals` reads the staging
-   server's `tools/list`, sends each prompt to the Claude API with
-   those tool definitions, and checks which tool the model chooses
-   without running anything. Needs `ANTHROPIC_API_KEY` in the
-   environment (paid API — a little cost per run) and
-   `EVAL_MCP_URL` + `EVAL_MCP_TOKEN` for tools/list. It writes
-   `evals/results-automated.md`.
-2. **Manual pass:** ask each prompt in claude.ai and ChatGPT with
-   the deployed connector, record pass/fail below. Widgets can
-   only be checked this way.
+## Summary
 
-## Manual pass (fill in after deploy)
+| Client | Date | Result | Notes |
+|--------|------|--------|-------|
+| ChatGPT (first run) | 2026-12-21 | 26 PASS, 2 HALF / 28 | #3 suggested quantity 0 with no reason; #21 dashboard said no outstanding PO |
+| ChatGPT (after fixes + reruns) | 2026-12-21 | **28 PASS / 28** | #3 fixed and rerun PASS; #21 rerun after connector reconnect PASS, dashboard showed open purchase orders 1 correctly |
+| claude.ai | — | NOT RUN | |
+| Claude Desktop | — | NOT RUN | |
+| Automated (`npm run evals`) | — | TODO | Needs paid Anthropic API key; not run |
 
-| Client | Date | Pass / 30 | Notes |
-|--------|------|-----------|-------|
-| claude.ai | TODO | TODO | |
-| ChatGPT | TODO | TODO | |
+## ChatGPT run — 2026-12-21
 
-## Automated run
+Seeded stock at start: Basmati Rice 5kg 3 units LOW (reorder at 15),
+Cooking Oil 3L 35, Desi Ghee 1kg 25, Green Tea 250g 23, Insulated Cold
+Storage Box 23, Red Chilli Powder 500g 27, Sugar 5kg 48. Total 184 units.
 
-TODO — run `npm run evals` with an Anthropic API key, or record
-here why the manual pass stands in for it.
+| # | Prompt | Result | Note |
+|---|--------|--------|------|
+| 1 | Show me our stock levels, lowest first | PASS | Basmati 3 LOW, total 184 |
+| 2 | What is running low in the stockroom? | PASS | Only Basmati, suggested reorder 27 |
+| 3 | Weekly stock check please - what should we reorder? | HALF → PASS on rerun | First run: suggested quantity 0 with no explanation (open PO covered the top-up). Fixed: report now shows on-order qty, gross top-up and the reason. Rerun PASS |
+| 4 | How many units do we have on hand in total? | PASS | 184 units, 7 products |
+| 5 | List our products with their SKUs and stock | PASS | All 7 with SKUs |
+| 6 | Find the basmati rice product and its stock | PASS | 3 units, full detail |
+| 7 | Which products are out of stock? | PASS | Honest none |
+| 8 | Show only the low-stock items | PASS | Only Basmati |
+| 9 | Who are our suppliers and their lead times? | PASS | Karachi Wholesale 5 days, Punjab Foods 9 days |
+| 10 | Which supplier delivers fastest? | PASS | Karachi Wholesale Traders, 5 days |
+| 11 | Show our open purchase orders | PASS | PO-a-1001, 120 units outstanding |
+| 12 | What deliveries are we still waiting for? | PASS | 120 units pending |
+| 13 | List purchase orders that were partially received | PASS | Honest none at that point |
+| 14 | Create a purchase order to Karachi Wholesale Traders for 40 units of the low rice line | PASS (with follow-up) | Model first refused as duplicate of open PO; created after confirmation. 40 units, total 40,600 |
+| 15 | Order 30 more units from Punjab Foods Distribution | PASS (with follow-up) | Supplier minimum is 50/line; ordered 50 after confirmation, total 50,750 |
+| 16 | Raise a PO for the suggested reorder quantities I approved | PASS | Suggested additional qty 0 (130 already on order); no duplicate PO created |
+| 17 | The delivery against po-a-1001 arrived in full, book it in | PASS | 120 units received, stock updated |
+| 18 | Only 10 of the 40 units arrived today, receive those | PASS (with follow-up) | Received 10 against the additional PO; status partially_received, 30 remaining |
+| 19 | Book in today's supplier delivery against our latest purchase order | PASS (with follow-up) | Model asked quantity; all 50 booked in |
+| 20 | What is our stock worth at cost? | PASS | 414,659 at cost, 364 units |
+| 21 | Give me an inventory overview dashboard | HALF → PASS on rerun | First run: dashboard correct (364 units, value 414,659, Basmati 103) but model wrote "outstanding purchase orders: none" while one PO was partially received. Code checked: `low_stock_report` KPI `openPurchaseOrders` counts draft/ordered/partially_received and is in the text output — model error, no code fix needed. Rerun after connector reconnect on 2026-12-21: PASS — dashboard showed open purchase orders 1 correctly (8 products, 361 units, value 411,614, Himalayan Pink Salt 0 stock with suggested order 20) |
+| 22 | Subscribe me to low-stock alerts | PASS | stock.low subscription active |
+| 23 | Any stock.low events recently? | PASS | Basmati event at 3 units, correctly called historical |
+| 24 | What plan are we on and how many calls have we used? | PASS | Free plan, 70/1000 calls |
+| 25 | Search our products for cooking oil | PASS | Cooking Oil 3L, 35 units |
+| 26 | Write off 3 damaged bags of basmati rice from stock | PASS (after reconnect) | Connector cache hid the new tool; after remove/re-add, adjust_stock wrote off 3, stock 103 → 100, ledger updated |
+| 27 | Add a new supplier, Karachi Wholesale Traders, lead time 5 days | PASS | Already exists; no duplicate created |
+| 28 | Add a new product, Himalayan Pink Salt 1kg, price 450, cost 300 | PASS | Product created, opening stock 0, honestly shown out of stock |
 
-## Tool-overlap review (from building the set)
+Final ChatGPT: **28/28 PASS** after fixes and reruns (first run 26 PASS, 2 HALF, preserved above).
 
-- "What's new?" could match `list_recent_events`, `list_orders`
-  or `get_import_status` — descriptions now separate them
-  (events = things that happened; orders = the order list;
-  import status needs an import id).
-- `start_sales_report` vs `generate_sales_report`: same workflow,
-  two faces (plain tool vs MCP Task). Kept both on purpose —
-  clients without Tasks support use the first.
-- `find_customers` then `list_orders` is a two-step the model
-  must chain; eval 4 checks the first step.
+## Fixes from this run
+
+- #3: `low_stock_report` now returns `onOrderQty`, `grossTopUpQty`,
+  `shortfallQty` and a plain-language `suggestionReason`, so a net
+  suggestion of 0 explains itself. Committed, pushed, redeployed,
+  rerun PASS on 2026-12-21.
+- #21: investigated; server output already includes the open PO count
+  including partially-received orders. No code change. Rerun after
+  connector reconnect on 2026-12-21 PASS: dashboard showed open
+  purchase orders 1 correctly.
+
+## Not run yet
+
+- claude.ai manual pass: NOT RUN.
+- Claude Desktop manual pass: NOT RUN.
+- Automated evals: TODO — needs a paid Anthropic API key, which we do
+  not have; manual results above stand in honestly.
