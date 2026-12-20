@@ -25,6 +25,10 @@ interface LowRow {
 	quantityOnHand: number;
 	reorderPoint: number;
 	suggestedQuantity: number;
+	suggestedReorderQty?: number;
+	onOrderQty?: number;
+	grossTopUpQty?: number;
+	suggestionReason?: string;
 	estimatedCost: number;
 }
 
@@ -82,17 +86,19 @@ function InventoryDashboard() {
 									<th>Product</th>
 									<th className="num">On hand</th>
 									<th className="num">Reorder at</th>
-									<th className="num">Suggested order</th>
+									<th className="num">On order</th>
+									<th className="num">Suggested new order</th>
 									<th className="num">Est. cost</th>
 								</tr>
 							</thead>
 							<tbody>
 								{data.lowStock.map((row) => (
 									<tr key={row.productId}>
-										<td>{row.name}</td>
+										<td>{row.name}{row.suggestionReason && (row.suggestedReorderQty ?? row.suggestedQuantity) === 0 ? <div className="sub">{row.suggestionReason}</div> : null}</td>
 										<td className="num">{row.quantityOnHand}</td>
 										<td className="num">{row.reorderPoint}</td>
-										<td className="num">{row.suggestedQuantity}</td>
+										<td className="num">{row.onOrderQty ?? 0}</td>
+										<td className="num">{row.suggestedReorderQty ?? row.suggestedQuantity}</td>
 										<td className="num">{row.estimatedCost}</td>
 									</tr>
 								))}

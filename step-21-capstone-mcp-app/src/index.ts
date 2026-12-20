@@ -1430,8 +1430,13 @@ const LowStockReportOutput = z.object({
 	count: z.number(),
 	lowStock: z.array(InventoryProductShape.extend({
 		suggestedQuantity: z.number()
-			.describe("Suggested reorder quantity (top up to twice the reorder point). An estimate."),
-		estimatedCost: z.number().describe("Estimated cost of the suggested quantity. An estimate."),
+			.describe("NET quantity to order now: gross top-up to twice the reorder point MINUS units already on open purchase orders. 0 is correct when on-order stock already covers the top-up; it is not an inconsistency. An estimate."),
+		suggestedReorderQty: z.number().describe("Same net value as suggestedQuantity, explicit name."),
+		onOrderQty: z.number().describe("Units already coming on open purchase orders for this product."),
+		grossTopUpQty: z.number().describe("Top-up to twice the reorder point BEFORE subtracting on-order units. Do not suggest ordering this gross amount when onOrderQty covers part or all of it."),
+		shortfallQty: z.number().describe("Units below the reorder point itself."),
+		suggestionReason: z.string().describe("Plain-language reason for the net suggestion; quote it when the net suggestion is 0."),
+		estimatedCost: z.number().describe("Estimated cost of the NET suggested quantity. An estimate."),
 	})),
 });
 
@@ -3239,7 +3244,7 @@ function createServer(identity: Identity): McpServer {
 			title: "Low-stock report and inventory KPIs",
 			description:
 				"Report the signed-in company's products at or below their reorder point, each with a suggested reorder " +
-				"quantity and estimated cost, plus inventory KPIs (products, units on hand, low/out counts, open purchase " +
+				"quantity (net of units already on open purchase orders; each row also gives onOrderQty, grossTopUpQty and suggestionReason, so a net 0 means already covered, not an error) and estimated cost, plus inventory KPIs (products, units on hand, low/out counts, open purchase " +
 				"orders, stock value at cost). Use this for a weekly stock check, 'what should we reorder', or an inventory " +
 				"overview. WIDGET: opens the InventoryDashboard KPI widget. Read-only; suggestions are estimates for the " +
 				"user to approve, never orders by themselves.",
@@ -3264,7 +3269,7 @@ function createServer(identity: Identity): McpServer {
 				`stock value at cost ${kpis.stockValueAtCost}.` +
 				(lowStock.length === 0
 					? " Nothing is at or below its reorder point."
-					: "\nReorder next:\n" + lowStock.map((p) => `- ${p.name} [${p.productId}]: ${p.quantityOnHand} on hand (reorder at ${p.reorderPoint}), suggested order ${p.suggestedQuantity}, est. cost ${p.estimatedCost}`).join("\n"));
+					: "\nReorder next:\n" + lowStock.map((p) => `- ${p.name} [${p.productId}]: ${p.quantityOnHand} on hand (reorder at ${p.reorderPoint}, shortfall ${p.shortfallQty}), ${p.onOrderQty} already on order, gross top-up ${p.grossTopUpQty}, suggested NEW order ${p.suggestedReorderQty}, est. cost ${p.estimatedCost}. ${p.suggestionReason}`).join("\n"));
 			return {
 				content: [{ type: "text" as const, text }],
 				structuredContent: { companyId: identity.orgId, kpis, count: lowStock.length, lowStock },

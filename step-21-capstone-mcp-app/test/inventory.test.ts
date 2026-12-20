@@ -332,7 +332,17 @@ describe("stock adjustment + catalog maintenance (audit fix K)", () => {
 			items: [{ productId: product.productId, quantity: 18 }],
 		});
 		const after = await lowStockReport(exec, ORG_A, { limit: 100 });
-		expect(after.lowStock.find((p) => p.productId === product.productId)?.suggestedQuantity).toBe(0);
+		const covered = after.lowStock.find((p) => p.productId === product.productId)!;
+		expect(covered.suggestedQuantity).toBe(0);
+		expect(covered.suggestedReorderQty).toBe(0);
+		expect(covered.onOrderQty).toBe(18);
+		expect(covered.grossTopUpQty).toBe(18);
+		expect(covered.shortfallQty).toBe(8);
+		expect(covered.suggestionReason).toContain("already on open purchase order");
+		const beforeRow = before.lowStock.find((p) => p.productId === product.productId)!;
+		expect(beforeRow.onOrderQty).toBe(0);
+		expect(beforeRow.grossTopUpQty).toBe(18);
+		expect(beforeRow.suggestedReorderQty).toBe(18);
 	});
 });
 

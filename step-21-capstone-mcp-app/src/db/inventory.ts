@@ -65,7 +65,18 @@ export interface PurchaseOrderRow {
 }
 
 export interface LowStockRow extends ProductRow {
+	/** Net quantity to order now (gross top-up minus already on order). */
 	suggestedQuantity: number;
+	/** Same net value, explicit name. */
+	suggestedReorderQty: number;
+	/** Units already coming on open purchase orders. */
+	onOrderQty: number;
+	/** Top-up to twice the reorder point before subtracting on-order. */
+	grossTopUpQty: number;
+	/** Units below the reorder point itself. */
+	shortfallQty: number;
+	/** Why the net suggestion is what it is (e.g. 0 = already covered). */
+	suggestionReason: string;
 	estimatedCost: number;
 }
 
@@ -573,15 +584,26 @@ export async function lowStockReport(
 		const onOrder = new Map(onOrderRows.map((r) => [r.product_id, r.on_order]));
 		const lowStock = rows.map((row) => {
 			const product = toProduct(row);
-			const suggestedQuantity = Math.max(
-				product.reorderPoint * 2 - product.quantityOnHand - (onOrder.get(product.productId) ?? 0),
-				0,
-			);
+			const onOrderQty = onOrder.get(product.productId) ?? 0;
+			const grossTopUpQty = Math.max(product.reorderPoint * 2 - product.quantityOnHand, 0);
+			const shortfallQty = Math.max(product.reorderPoint - product.quantityOnHand, 0);
+			const suggestedQuantity = Math.max(grossTopUpQty - onOrderQty, 0);
+			const suggestionReason =
+				suggestedQuantity === 0 && onOrderQty >= grossTopUpQty && grossTopUpQty > 0
+					? `No new order suggested: ${onOrderQty} unit(s) already on open purchase order(s) cover the ${grossTopUpQty}-unit top-up to twice the reorder point.`
+					: onOrderQty > 0
+						? `Net of ${onOrderQty} unit(s) already on open purchase order(s); gross top-up is ${grossTopUpQty}.`
+						: `Top up to twice the reorder point; nothing is on order yet.`;
 			const unitCost =
 				product.costPrice ?? Math.round(product.unitPrice * 0.7 * 100) / 100;
 			return {
 				...product,
 				suggestedQuantity,
+				suggestedReorderQty: suggestedQuantity,
+				onOrderQty,
+				grossTopUpQty,
+				shortfallQty,
+				suggestionReason,
 				estimatedCost: Math.round(suggestedQuantity * unitCost * 100) / 100,
 			};
 		});
