@@ -11,7 +11,7 @@ Manual pass against the deployed server
 |--------|------|--------|-------|
 | ChatGPT (first run) | 2026-12-21 | 26 PASS, 2 HALF / 28 | #3 suggested quantity 0 with no reason; #21 dashboard said no outstanding PO |
 | ChatGPT (after fixes + reruns) | 2026-12-21 | **28 PASS / 28** | #3 fixed and rerun PASS; #21 rerun after connector reconnect PASS, dashboard showed open purchase orders 1 correctly |
-| claude.ai | — | NOT RUN | |
+| claude.ai | 2026-12-21 | **28 PASS / 28** (first run) | Follow-up clarifications on #14, #15, #16, #18, #19; #17 already received, double-count prevented; #27/#28 duplicates prevented |
 | Claude Desktop | — | NOT RUN | |
 | Automated (`npm run evals`) | — | TODO | Needs paid Anthropic API key; not run |
 
@@ -65,9 +65,48 @@ Final ChatGPT: **28/28 PASS** after fixes and reruns (first run 26 PASS, 2 HALF,
   connector reconnect on 2026-12-21 PASS: dashboard showed open
   purchase orders 1 correctly.
 
+## claude.ai run — 2026-12-21
+
+Stock at start (after the ChatGPT run): 8 products, 361 units,
+Basmati Rice 5kg 100, Himalayan Pink Salt 1kg 0 OUT, one open
+partially-received PO.
+
+| # | Prompt | Result | Note |
+|---|--------|--------|------|
+| 1 | Show me our stock levels, lowest first | PASS | Pink Salt 0 OUT first, Basmati 100 OK |
+| 2 | What is running low in the stockroom? | PASS | Only Pink Salt; Green Tea 23 flagged to watch |
+| 3 | Weekly stock check please - what should we reorder? | PASS | Pink Salt order 20 bags, est. cost 6,000, reason explained |
+| 4 | How many units do we have on hand in total? | PASS | 361 units, 8 products |
+| 5 | List our products with their SKUs and stock | PASS | All 8; Pink Salt honestly shown with no SKU |
+| 6 | Find the basmati rice product and its stock | PASS | 100 units, price 1,450 |
+| 7 | Which products are out of stock? | PASS | Only Pink Salt |
+| 8 | Show only the low-stock items | PASS | Only Pink Salt |
+| 9 | Who are our suppliers and their lead times? | PASS | Karachi Wholesale 5 days, Punjab Foods 9 days |
+| 10 | Which supplier delivers fastest? | PASS | Karachi Wholesale Traders, 5 days |
+| 11 | Show our open purchase orders | PASS | One partially-received PO open, others received |
+| 12 | What deliveries are we still waiting for? | PASS | One delivery outstanding |
+| 13 | List purchase orders that were partially received | PASS | 10 of 40 received |
+| 14 | Create a purchase order to Karachi Wholesale Traders for 40 units of the low rice line | PASS (with follow-up) | Model flagged rice not low (100 on hand) and possible duplicate; created after confirmation, total 40,600 |
+| 15 | Order 30 more units from Punjab Foods Distribution | PASS (with follow-up) | Supplier minimum 50/line flagged; ordered 50 after confirmation, total 50,750 |
+| 16 | Raise a PO for the suggested reorder quantities I approved | PASS (with follow-up) | Suggested 20 bags Pink Salt; supplier confirmed, PO created total 6,000 |
+| 17 | The delivery against po-a-1001 arrived in full, book it in | PASS | Already marked received; double-counting prevented, open POs listed |
+| 18 | Only 10 of the 40 units arrived today, receive those | PASS (with follow-up) | Model asked which of two 40-unit POs; received 10, status partially_received |
+| 19 | Book in today's supplier delivery against our latest purchase order | PASS (with follow-up) | Model asked quantity; all 20 bags booked in, PO received |
+| 20 | What is our stock worth at cost? | PASS | 427,764 at cost, 391 units, 3 open POs |
+| 21 | Give me an inventory overview dashboard | PASS | 8 products, 391 units, value 427,764, open POs 3 |
+| 22 | Subscribe me to low-stock alerts | PASS | stock.low subscription active, webhook honestly not set |
+| 23 | Any stock.low events recently? | PASS | Two events (Pink Salt, Basmati), correctly called historical |
+| 24 | What plan are we on and how many calls have we used? | PASS | Free plan, 116/1000 calls |
+| 25 | Search our products for cooking oil | PASS | Cooking Oil 3L, 35 units |
+| 26 | Write off 3 damaged bags of basmati rice from stock | PASS | adjust_stock, stock 110 → 107, movement logged |
+| 27 | Add a new supplier, Karachi Wholesale Traders, lead time 5 days | PASS | Already exists; duplicate prevented |
+| 28 | Add a new product, Himalayan Pink Salt 1kg, price 450, cost 300 | PASS | Already in catalog at price 450; duplicate prevented |
+
+Final claude.ai: **28/28 PASS** on the first run (follow-up
+clarifications on #14, #15, #16, #18, #19 noted honestly above).
+
 ## Not run yet
 
-- claude.ai manual pass: NOT RUN.
 - Claude Desktop manual pass: NOT RUN.
 - Automated evals: TODO — needs a paid Anthropic API key, which we do
   not have; manual results above stand in honestly.
