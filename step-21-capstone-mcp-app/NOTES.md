@@ -165,7 +165,8 @@ tokens or connection strings and call back through the host.
 
 - **Deployed and tested 17 Dec 2026** — live URL above;
   `chatgpt.png` + `claude.png` are real PASS evidence. Defence
-  recording and demo video are still TODO below, not claims.
+  recording (link at the end) and demo video (4:26, link below)
+  are recorded and linked.
 - PO creation is admin-only: `create_purchase_order` refuses plain
   members, because committing the company to spending is a manager
   action. `receive_delivery` is member-allowed by design (warehouse
@@ -299,20 +300,32 @@ shared and dedicated databases before redeploying, so
 `adjust_stock`, `create_supplier` and `create_product` are now
 live on the deployed Worker. **43 tools total.** Tests
 **231/231** passing. Worker redeployed after confirming both
-secrets were set. Defence recording, demo video, client
-interview/acceptance, Stripe test purchase and the inventory
-eval runs are still TODO below — none are claimed here.
+secrets were set. Client interview/acceptance and the Stripe
+test purchase are still TODO below — neither is claimed here.
+Defence recording, demo video and the inventory eval runs were
+completed on 20/21 Dec 2026 (see Update below).
+
+## Update — 20/21 Dec 2026 (evals + demo video)
+
+Manual inventory evals (`evals/inventory-evals.json`, 28 prompts,
+full table in `evals/RESULTS.md`): **ChatGPT 28/28 PASS** after
+fixes and reruns (first run 26 PASS, 2 half — low-stock suggested
+quantity now explains the on-order cover, dashboard rerun showed
+open purchase orders correctly) and **claude.ai 28/28 PASS** on
+the first run. **Claude Desktop NOT RUN** yet. Automated evals
+still TODO (paid Anthropic API key).
+
+**Demo video (4:26):** https://drive.google.com/file/d/1nwiMQSsoEqfhvWeGC5h9IoNEZS4okktY/view?usp=sharing
 
 ## Honest TODOs
 
-- [ ] Run `evals/inventory-evals.json` (28 prompts) in claude.ai,
-  Claude Desktop and ChatGPT; record results here.
-- [ ] **Milestone defence recording (Step 21, up to 10 min):**
-  TODO — record in my own voice (it works, one tool end to end,
-  one tenant-isolation decision, one change I made), upload to
-  Google Drive "anyone with link", paste link here: _TODO_
-- [ ] **Demo video (up to 3 min, script above):** TODO — record
-  and paste link here: _TODO_
+- [x] Run `evals/inventory-evals.json` (28 prompts) in ChatGPT
+  (**28/28**) and claude.ai (**28/28**); results in
+  `evals/RESULTS.md`. Claude Desktop still NOT RUN.
+- [x] **Milestone defence recording (Step 21):** recorded in my
+  own voice, Google Drive "anyone with link" — link at the end
+  of this file.
+- [x] **Demo video (4:26):** https://drive.google.com/file/d/1nwiMQSsoEqfhvWeGC5h9IoNEZS4okktY/view?usp=sharing
 - [ ] CLIENT.md: real 30-min discovery interview, live demo,
   acceptance tests in the client's words (pass/fail honestly).
 - [ ] Stripe test-mode purchase end to end, then `get_my_plan`.
@@ -334,3 +347,5 @@ eval runs are still TODO below — none are claimed here.
   price-list import.
 
 **Defence recording:** https://drive.google.com/file/d/1QWUoO4lyxvv00VRrRFCTG7-6QD6ac3Ip/view?usp=sharing
+
+**Demo video (4:26):** https://drive.google.com/file/d/1nwiMQSsoEqfhvWeGC5h9IoNEZS4okktY/view?usp=sharing
