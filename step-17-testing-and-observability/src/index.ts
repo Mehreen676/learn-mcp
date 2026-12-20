@@ -511,6 +511,11 @@ const ListOrdersOutput = z.object({
 	count: z.number().describe("How many orders this page contains."),
 	orders: z.array(OrderRowSchema).describe("This page of orders, newest first."),
 	nextCursor: z.string().nullable().describe("Pass this as cursor to get the next page, or null when this is the last page."),
+	filteredTotals: z.object({ orders: z.number(), revenue: z.number() })
+		.describe("Server-computed totals over ALL orders matching the filters (not just this page). With a customerId filter these are that customer's own totals — use these, never whole-company totals, when answering about one customer."),
+	customerMonthly: z.array(z.object({ month: z.string(), orders: z.number(), revenue: z.number() })).nullable()
+		.describe("When customerId is given: that customer's own revenue per month, computed by the server. Null without a customer filter. Never substitute get_sales_summary month rows (whole company) for one customer's monthly pattern."),
+	note: z.string().describe("Scope reminder for the numbers in this answer."),
 });
 
 const GetSalesSummaryInput = z.object({
@@ -524,7 +529,7 @@ const GetSalesSummaryOutput = z.object({
 	groupBy: z.enum(SUMMARY_GROUPINGS),
 	rows: z.array(z.object({
 		key: z.string(), label: z.string(), orders: z.number(), quantity: z.number(), revenue: z.number(),
-	})).describe("One row per month, product or customer, with its totals."),
+	})).describe("One row per month, product or customer, with its totals. Month and product rows are WHOLE-COMPANY totals — they are NOT any single customer's numbers. For one customer's total or monthly pattern, use list_orders with customerId (filteredTotals / customerMonthly) or groupBy customer here."),
 	totals: z.object({ orders: z.number(), quantity: z.number(), revenue: z.number() })
 		.describe("The totals across the returned groups."),
 });
@@ -1250,6 +1255,9 @@ function createServer(identity: Identity): McpServer {
 				"Each answer returns at most `limit` orders (default 20, max 50) plus a nextCursor — " +
 				"pass that cursor back to get the next page; nextCursor is null on the last page. " +
 				"Use this to page through orders without flooding the conversation. " +
+				"Every answer also carries filteredTotals (server-computed over ALL matching orders, not just the page); " +
+				"with a customerId filter it also carries customerMonthly, that customer's own revenue per month. " +
+				"When answering about one customer, use those numbers — NEVER present get_sales_summary month rows as one customer's pattern, those are whole-company totals. " +
 				"WIDGET: in clients that support MCP Apps this tool opens the interactive OrdersTable widget — a real orders table in the chat — " +
 				"so prefer it when someone asks to SEE, browse or review orders (rather than a text answer about them). Read-only; only the caller's company is ever listed.",
 			inputSchema: ListOrdersInput,
@@ -1266,14 +1274,23 @@ function createServer(identity: Identity): McpServer {
 				}),
 			);
 			if (!result.ok) return toolError(result.message);
-			const { orders, nextCursor } = result.value;
-			const text = orders.length === 0
+			const { orders, nextCursor, filteredTotals, customerMonthly } = result.value;
+			const note = customerId
+				? "filteredTotals and customerMonthly are this customer's own server-computed numbers. Whole-company monthly totals from get_sales_summary must not be presented as this customer's pattern."
+				: "filteredTotals covers all orders matching the filters, not just this page.";
+			const totalsLine = `\nFiltered total (all matching orders, not just this page): ${filteredTotals.orders} order(s), revenue ${filteredTotals.revenue}.`;
+			const monthlyLines = customerMonthly && customerMonthly.length > 0
+				? "\nThis customer's own monthly revenue:\n" +
+					customerMonthly.map((m) => `${m.month}: ${m.orders} order(s), revenue ${m.revenue}`).join("\n")
+				: "";
+			const text = (orders.length === 0
 				? "No orders match those filters for your company."
 				: orders.map((o) => `${o.order_date} ${o.order_id} — ${o.customer_name} [customer ${o.customer_id}]: ${o.items} item(s), total ${o.total}`).join("\n") +
-					(nextCursor ? "\nMore orders: call again with the nextCursor." : "");
+					(nextCursor ? "\nMore orders: call again with the nextCursor." : "")) +
+				totalsLine + monthlyLines;
 			return {
 				content: [{ type: "text" as const, text }],
-				structuredContent: { companyId: identity.orgId, count: orders.length, orders, nextCursor },
+				structuredContent: { companyId: identity.orgId, count: orders.length, orders, nextCursor, filteredTotals, customerMonthly, note },
 			};
 		},
 	);
@@ -1288,6 +1305,9 @@ function createServer(identity: Identity): McpServer {
 				"orders, units and revenue per group, plus overall totals. " +
 				"Use this for 'how did we do in March', 'which product sells most' or 'who is our biggest customer' " +
 				"instead of listing every order. " +
+				"IMPORTANT SCOPE: month and product rows are WHOLE-COMPANY totals, not any single customer's. " +
+				"Never attribute a month row (e.g. March revenue) to one customer; for one customer use groupBy customer here, " +
+				"or list_orders with customerId, whose filteredTotals and customerMonthly are that customer's own server-computed numbers. " +
 				"WIDGET: in clients that support MCP Apps this tool opens the interactive SalesChart widget — a bar chart of these totals in the chat — " +
 				"so prefer it when someone asks to SEE how sales are doing, a trend, or a visual comparison. Read-only.",
 			inputSchema: GetSalesSummaryInput,
@@ -1299,10 +1319,13 @@ function createServer(identity: Identity): McpServer {
 			const result = await withExecutor(identity, (exec) => getSalesSummary(exec, identity.orgId, groupBy));
 			if (!result.ok) return toolError(result.message);
 			const summary = result.value;
+			const scopeLine = groupBy === "customer"
+				? "\nScope: each row is one customer's whole-company-period total; the Total line is the whole company."
+				: `\nScope: these ${groupBy} rows are WHOLE-COMPANY totals, not any single customer's numbers. For one customer, use list_orders with customerId.`;
 			const text = summary.rows.length === 0
 				? "No sales data for your company yet."
 				: summary.rows.map((r) => `${r.label}: ${r.orders} order(s), ${r.quantity} unit(s), revenue ${r.revenue}`).join("\n") +
-					`\nTotal: ${summary.totals.orders} order(s), revenue ${summary.totals.revenue}`;
+					`\nTotal: ${summary.totals.orders} order(s), revenue ${summary.totals.revenue}` + scopeLine;
 			return {
 				content: [{ type: "text" as const, text }],
 				structuredContent: { companyId: identity.orgId, ...summary },

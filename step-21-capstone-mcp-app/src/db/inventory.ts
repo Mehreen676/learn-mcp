@@ -18,6 +18,7 @@
  */
 
 import { ToolDataError, forTenant, type QueryExecutor } from "./queries";
+import { emitStockLow } from "./events-outbox";
 
 export interface ProductRow {
 	productId: string;
@@ -263,52 +264,6 @@ async function readPurchaseOrder(
 		items,
 		total: Math.round(items.reduce((sum, item) => sum + item.lineTotal, 0) * 100) / 100,
 	};
-}
-
-/**
- * Emit stock.low into the transactional outbox (step 15 machinery)
- * for products at/below their reorder point, INSIDE the caller's
- * transaction. The event id is deterministic per product + level, so
- * the same low level is announced once; when the level changes, a
- * new event can fire. Payload is ids/numbers only — never notes.
- */
-async function emitStockLow(
-	tx: QueryExecutor,
-	orgId: string,
-	products: Array<{ productId: string; name: string; quantityOnHand: number; reorderPoint: number }>,
-	dedupeKey?: string,
-): Promise<Array<{ eventId: string; name: "stock.low" }>> {
-	const written: Array<{ eventId: string; name: "stock.low" }> = [];
-	for (const product of products) {
-		if (product.quantityOnHand > product.reorderPoint) continue;
-		// Deterministic per product + level, so repeated purchase
-		// orders at the same low level announce once. A stock-changing
-		// caller passes its movement/PO id as dedupeKey, so a product
-		// that restocks and later drops back to the same level through
-		// a NEW movement re-fires instead of being deduped forever.
-		const eventId =
-			`evt-stock-low-${product.productId}-${product.quantityOnHand}-${product.reorderPoint}` +
-			(dedupeKey ? `-${dedupeKey}` : "");
-		const inserted = await tx.query<{ event_id: string }>(
-			`INSERT INTO event_outbox (org_id, event_id, name, payload)
-			 VALUES ($1, $2, 'stock.low', $3::jsonb)
-			 ON CONFLICT (org_id, event_id) DO NOTHING
-			 RETURNING event_id`,
-			[
-				orgId,
-				eventId,
-				JSON.stringify({
-					productId: product.productId,
-					quantityOnHand: product.quantityOnHand,
-					reorderPoint: product.reorderPoint,
-					suggestedAction:
-						"Tell the user this product is at or below its reorder point; call low_stock_report for the full list and create_purchase_order to reorder.",
-				}),
-			],
-		);
-		if (inserted.length > 0) written.push({ eventId, name: "stock.low" });
-	}
-	return written;
 }
 
 export interface CreatePurchaseOrderInput {

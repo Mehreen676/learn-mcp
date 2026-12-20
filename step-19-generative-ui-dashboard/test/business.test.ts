@@ -273,6 +273,34 @@ describe("list_orders", () => {
 		expect(karachi.orders.every((o) => o.customer_id === karachiId)).toBe(true);
 	});
 
+	it("customer filter returns that customer's own totals and monthly revenue", async () => {
+		// Regression (ChatGPT eval 4): the model presented whole-company
+		// monthly totals as Karachi Foods' pattern. The server now
+		// returns the customer's own numbers with the filtered list.
+		const karachiId = await idOf("customers", "customer_id", ORG_A, "Karachi Foods");
+		const karachi = await listOrders(exec, ORG_A, { limit: 5, customerId: karachiId });
+		const byCustomer = await getSalesSummary(exec, ORG_A, "customer");
+		const row = byCustomer.rows.find((r) => r.label === "Karachi Foods")!;
+		expect(karachi.filteredTotals).toEqual({ orders: row.orders, revenue: 104800 });
+		expect(karachi.customerMonthly).not.toBeNull();
+		expect(karachi.customerMonthly!.reduce((s, m) => s + m.revenue, 0)).toBe(104800);
+		// Exact seeded pattern for Karachi Foods only. March IS 50200:
+		// every March order in the seed belongs to Karachi Foods, so
+		// that month coincidentally equals the whole-company March
+		// total — the other months prove the scoping (the company has
+		// orders in all 12 months, Karachi Foods in only these five).
+		expect(karachi.customerMonthly).toEqual([
+			{ month: "2025-03", orders: 7, revenue: 50200 },
+			{ month: "2025-06", orders: 1, revenue: 3200 },
+			{ month: "2025-07", orders: 6, revenue: 34800 },
+			{ month: "2025-09", orders: 1, revenue: 5800 },
+			{ month: "2025-11", orders: 6, revenue: 10800 },
+		]);
+		const all = await listOrders(exec, ORG_A, { limit: 5 });
+		expect(all.filteredTotals).toEqual({ orders: 75, revenue: 351160 });
+		expect(all.customerMonthly).toBeNull();
+	});
+
 	it("respects the product filter and rejects a bad cursor", async () => {
 		const riceId = await idOf("products", "product_id", ORG_A, "Basmati Rice 5kg");
 		const page = await listOrders(exec, ORG_A, { limit: 50, productId: riceId });

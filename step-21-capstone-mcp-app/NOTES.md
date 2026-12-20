@@ -8,7 +8,7 @@
 ![Hackathon](https://img.shields.io/badge/🏆_FDE_Hackathon-Pakistan-6C3483?style=for-the-badge)
 ![Step 21](https://img.shields.io/badge/Step_21-Capstone-6C3483?style=for-the-badge)
 ![Product](https://img.shields.io/badge/Stockroom-Inventory-2E86C1?style=for-the-badge)
-![Tests](https://img.shields.io/badge/Tests-231%2F231_Passed-2ECC71?style=for-the-badge)
+![Tests](https://img.shields.io/badge/Tests-238%2F238_Passed-2ECC71?style=for-the-badge)
 
 ## What I built
 
@@ -47,12 +47,15 @@ over working; the inventory domain is added on top. 43 tools total (incl. admin-
   (`create_purchase_order`/`list_purchase_orders`/
   `receive_delivery`), KPI dashboard (`low_stock_report`). Plain
   text results carry the same facts for clients without widgets.
-- **Tests:** full suite green (count in badge above), including 9
-  new inventory tests: seeded A/B isolation, cross-tenant refusal
+- **Tests:** full suite green (count in badge above), including
+  the inventory tests: seeded A/B isolation, cross-tenant refusal
   for foreign supplier/product/PO with identical "not found",
-  partial/full/over-receive, `stock.low` dedupe + isolation, and
-  an injection test on supplier/order notes. Architecture check
-  (`npm run check:architecture`) passes.
+  partial/full/over-receive, `stock.low` dedupe + isolation, an
+  injection test on supplier/order notes, and sale decrement —
+  an order takes stock off the shelf with a `sale` movement,
+  insufficient stock refuses the whole order writing nothing, and
+  a short second item rolls back the first item's decrement.
+  Architecture check (`npm run check:architecture`) passes.
 
 ## Core rows — how each is met
 
@@ -163,12 +166,23 @@ tokens or connection strings and call back through the host.
 - **Deployed and tested 17 Dec 2026** — live URL above;
   `chatgpt.png` + `claude.png` are real PASS evidence. Defence
   recording and demo video are still TODO below, not claims.
-- No manager-only PO approval yet: any company member can create
-  a PO / receive a delivery (scope + rate limit + audit still
-  apply). First paid change if CLIENT.md Q2 says so.
-- Stock moves only via deliveries (no sale/adjustment decrement
-  tool in v1), so levels depend on honest receiving; the movement
-  ledger makes drift auditable.
+- PO creation is admin-only: `create_purchase_order` refuses plain
+  members, because committing the company to spending is a manager
+  action. `receive_delivery` is member-allowed by design (warehouse
+  staff book deliveries), with scope + rate limit + audit still
+  applying. A separate manager-approval step before a PO is sent
+  is still future work if CLIENT.md Q2 says so.
+- Stock moves via deliveries (`receipt` movements), admin-only
+  manual corrections (`adjust_stock`, reason recorded on the
+  ledger) and sales: `create_order` / `submit_draft` decrement
+  `stock_levels` and write a `sale` movement (reference = order id)
+  inside the order's own transaction, refusing the WHOLE order with
+  a clear error when any item has insufficient stock — nothing is
+  written. An item a sale leaves at/below its reorder point emits
+  `stock.low`. Bulk CSV import deliberately does NOT decrement:
+  those are historical orders whose stock already left the shelf
+  when the sale originally happened. Levels still depend on honest
+  receiving/adjustments; the movement ledger makes drift auditable.
 - A PO is recorded, not sent to the supplier (no email/WhatsApp
   integration) and nothing is paid through the app.
 - Events/Skills/Tasks support varies by client: fallbacks are

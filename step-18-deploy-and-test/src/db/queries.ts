@@ -471,11 +471,59 @@ const LIST_ORDERS_SQL = `SELECT o.order_id, o.order_date::text AS order_date,
 
 BUSINESS_SQL.push(LIST_ORDERS_SQL);
 
+/**
+ * Server-computed totals over ALL orders matching the list_orders
+ * filters (not just the returned page, cursor ignored). This exists
+ * so the model never has to borrow whole-company monthly totals from
+ * get_sales_summary when answering about one customer: with a
+ * customerId filter, filteredTotals and customerMonthly are that
+ * customer's own numbers.
+ */
+export interface FilteredOrderTotals {
+	[key: string]: unknown;
+	orders: number;
+	revenue: number;
+}
+
+export interface CustomerMonthlyRow {
+	[key: string]: unknown;
+	month: string;
+	orders: number;
+	revenue: number;
+}
+
+const FILTERED_TOTALS_SQL = `SELECT COUNT(DISTINCT o.order_id)::int AS orders,
+		COALESCE(SUM(oi.quantity * oi.unit_price), 0)::float8 AS revenue
+	FROM orders o
+	LEFT JOIN order_items oi ON oi.org_id = o.org_id AND oi.order_id = o.order_id
+	WHERE o.org_id = $1
+		AND ($2::date IS NULL OR o.order_date >= $2::date)
+		AND ($3::date IS NULL OR o.order_date <= $3::date)
+		AND ($4::text IS NULL OR o.customer_id = $4)
+		AND ($5::text IS NULL OR EXISTS (
+			SELECT 1 FROM order_items f
+			WHERE f.org_id = o.org_id AND f.order_id = o.order_id AND f.product_id = $5))`;
+
+const CUSTOMER_MONTHLY_SQL = `SELECT to_char(o.order_date, 'YYYY-MM') AS month,
+		COUNT(DISTINCT o.order_id)::int AS orders,
+		COALESCE(SUM(oi.quantity * oi.unit_price), 0)::float8 AS revenue
+	FROM orders o
+	JOIN order_items oi ON oi.org_id = o.org_id AND oi.order_id = o.order_id
+	WHERE o.org_id = $1 AND o.customer_id = $2
+	GROUP BY month ORDER BY month`;
+
+BUSINESS_SQL.push(FILTERED_TOTALS_SQL, CUSTOMER_MONTHLY_SQL);
+
 export async function listOrders(
 	exec: QueryExecutor,
 	orgId: string,
 	filters: ListOrdersFilters,
-): Promise<{ orders: OrderSummaryRow[]; nextCursor: string | null }> {
+): Promise<{
+	orders: OrderSummaryRow[];
+	nextCursor: string | null;
+	filteredTotals: FilteredOrderTotals;
+	customerMonthly: CustomerMonthlyRow[] | null;
+}> {
 	const after = filters.cursor ? decodeOrderCursor(filters.cursor) : null;
 	return forTenant(exec, orgId, async (tx) => {
 		// Fetch one extra row: its presence means there is a next page.
@@ -491,9 +539,21 @@ export async function listOrders(
 		]);
 		const page = rows.slice(0, filters.limit);
 		const last = page[page.length - 1];
+		const totals = await tx.query<FilteredOrderTotals>(FILTERED_TOTALS_SQL, [
+			orgId,
+			filters.fromDate ?? null,
+			filters.toDate ?? null,
+			filters.customerId ?? null,
+			filters.productId ?? null,
+		]);
+		const customerMonthly = filters.customerId
+			? await tx.query<CustomerMonthlyRow>(CUSTOMER_MONTHLY_SQL, [orgId, filters.customerId])
+			: null;
 		return {
 			orders: page,
 			nextCursor: rows.length > filters.limit && last ? encodeOrderCursor(last) : null,
+			filteredTotals: totals[0] ?? { orders: 0, revenue: 0 },
+			customerMonthly,
 		};
 	});
 }

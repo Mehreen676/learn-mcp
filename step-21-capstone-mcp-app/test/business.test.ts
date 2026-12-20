@@ -41,7 +41,11 @@ beforeAll(async () => {
 	const db = new PGlite({ extensions: { vector } });
 	pg = db;
 	const migrationsDir = join(dirname(fileURLToPath(import.meta.url)), "..", "db", "migrations");
-	for (const file of ["0001_staging_flat_sales.sql", "0002_normalized_3nf.sql", "0003_rls_and_app_role.sql", "0004_tenants_and_company_settings.sql", "0005_pgvector_policies_and_product_descriptions.sql", "0006_company_playbook_settings.sql", "0007_bulk_imports.sql", "0008_sales_reports.sql", "0009_report_task_states.sql", "0010_events.sql", "0011_audit_log.sql"]) {
+	for (const file of ["0001_staging_flat_sales.sql", "0002_normalized_3nf.sql", "0003_rls_and_app_role.sql", "0004_tenants_and_company_settings.sql", "0005_pgvector_policies_and_product_descriptions.sql", "0006_company_playbook_settings.sql", "0007_bulk_imports.sql", "0008_sales_reports.sql", "0009_report_task_states.sql", "0010_events.sql", "0011_audit_log.sql",
+		// Step 21: create_order decrements stock_levels and writes
+		// 'sale' movements, so the inventory migration is part of
+		// the schema these tests run against.
+		"0013_inventory.sql"]) {
 		await db.exec(readFileSync(join(migrationsDir, file), "utf8"));
 	}
 	exec = {
@@ -67,7 +71,7 @@ beforeAll(async () => {
 }, 60_000);
 
 describe("describe_schema", () => {
-	it("returns the five 3NF tables plus the tenants registry, company_settings and step 08's policy tables, each keyed by (org_id, …)", async () => {
+	it("returns the five 3NF tables plus the tenants registry, company_settings, step 08's policy tables and step 21's inventory tables, each keyed by (org_id, …)", async () => {
 		const tables = await describeSchema(exec);
 		const byName = new Map(tables.map((t) => [t.table, t]));
 		expect([...byName.keys()].sort()).toEqual([
@@ -85,7 +89,12 @@ describe("describe_schema", () => {
 			"policy_documents",
 			"policy_passages",
 			"products",
+			"purchase_order_items",
+			"purchase_orders",
 			"reports",
+			"stock_levels",
+			"stock_movements",
+			"suppliers",
 			"tenants",
 		]);
 		for (const table of tables) {
@@ -271,6 +280,34 @@ describe("list_orders", () => {
 		const karachi = await listOrders(exec, ORG_A, { limit: 50, customerId: karachiId });
 		expect(karachi.orders.length).toBeGreaterThan(0);
 		expect(karachi.orders.every((o) => o.customer_id === karachiId)).toBe(true);
+	});
+
+	it("customer filter returns that customer's own totals and monthly revenue", async () => {
+		// Regression (ChatGPT eval 4): the model presented whole-company
+		// monthly totals as Karachi Foods' pattern. The server now
+		// returns the customer's own numbers with the filtered list.
+		const karachiId = await idOf("customers", "customer_id", ORG_A, "Karachi Foods");
+		const karachi = await listOrders(exec, ORG_A, { limit: 5, customerId: karachiId });
+		const byCustomer = await getSalesSummary(exec, ORG_A, "customer");
+		const row = byCustomer.rows.find((r) => r.label === "Karachi Foods")!;
+		expect(karachi.filteredTotals).toEqual({ orders: row.orders, revenue: 104800 });
+		expect(karachi.customerMonthly).not.toBeNull();
+		expect(karachi.customerMonthly!.reduce((s, m) => s + m.revenue, 0)).toBe(104800);
+		// Exact seeded pattern for Karachi Foods only. March IS 50200:
+		// every March order in the seed belongs to Karachi Foods, so
+		// that month coincidentally equals the whole-company March
+		// total — the other months prove the scoping (the company has
+		// orders in all 12 months, Karachi Foods in only these five).
+		expect(karachi.customerMonthly).toEqual([
+			{ month: "2025-03", orders: 7, revenue: 50200 },
+			{ month: "2025-06", orders: 1, revenue: 3200 },
+			{ month: "2025-07", orders: 6, revenue: 34800 },
+			{ month: "2025-09", orders: 1, revenue: 5800 },
+			{ month: "2025-11", orders: 6, revenue: 10800 },
+		]);
+		const all = await listOrders(exec, ORG_A, { limit: 5 });
+		expect(all.filteredTotals).toEqual({ orders: 75, revenue: 351160 });
+		expect(all.customerMonthly).toBeNull();
 	});
 
 	it("respects the product filter and rejects a bad cursor", async () => {

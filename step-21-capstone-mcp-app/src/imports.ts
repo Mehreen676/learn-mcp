@@ -412,6 +412,13 @@ async function processRow(
 		return fail(`Product "${row.productId}" not found in your company.`);
 	}
 
+	// NOTE (step 21): imported rows deliberately do NOT decrement
+	// stock_levels or write 'sale' movements, unlike create_order /
+	// submit_draft (src/db/queries.ts createOrder). A CSV import
+	// records HISTORICAL orders after the fact — those units left
+	// the shelf when the sale originally happened, so decrementing
+	// again here would double-count the sale against today's stock.
+	//
 	// Deterministic order id: a redelivered batch inserts the same
 	// order id and ON CONFLICT keeps exactly one order per row.
 	const orderId = `imp-${importId}-${row.rowNumber}`;

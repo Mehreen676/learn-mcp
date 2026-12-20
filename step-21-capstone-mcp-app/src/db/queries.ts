@@ -12,7 +12,7 @@
  * A mock could not catch a wrong SQL statement; a real engine can.
  */
 
-import { emitOrderEvents } from "./events-outbox";
+import { emitOrderEvents, emitStockLow } from "./events-outbox";
 
 export interface QueryExecutor {
 	query<Row extends Record<string, unknown>>(
@@ -379,8 +379,25 @@ async function compareDesignsInTenant(
 export const CREATE_ORDER_SQL = {
 	customer: `SELECT customer_id FROM customers
 		WHERE org_id = $1 AND customer_id = $2`,
-	product: `SELECT product_id, unit_price::float8 AS unit_price FROM products
+	product: `SELECT product_id, name, reorder_point,
+			unit_price::float8 AS unit_price FROM products
 		WHERE org_id = $1 AND product_id = $2`,
+	// Step 21: a sale takes stock off the shelf in the SAME
+	// transaction as the order (see createOrder). Ensure + lock the
+	// stock row first — the same pattern adjustStock uses in
+	// src/db/inventory.ts — so concurrent orders serialize and the
+	// insufficient-stock check reads the latest level.
+	ensureStock: `INSERT INTO stock_levels (org_id, product_id, quantity_on_hand)
+		VALUES ($1, $2, 0) ON CONFLICT (org_id, product_id) DO NOTHING`,
+	lockStock: `SELECT quantity_on_hand FROM stock_levels
+		WHERE org_id = $1 AND product_id = $2 FOR UPDATE`,
+	decrementStock: `UPDATE stock_levels
+		SET quantity_on_hand = quantity_on_hand - $3, updated_at = now()
+		WHERE org_id = $1 AND product_id = $2`,
+	// 'sale' is an allowed movement_type since migration 0013.
+	insertSaleMovement: `INSERT INTO stock_movements
+			(org_id, movement_id, product_id, movement_type, quantity_delta, reference)
+		VALUES ($1, $2, $3, 'sale', $4, $5)`,
 	insertOrder: `INSERT INTO orders (org_id, order_id, customer_id, order_date)
 		VALUES ($1, $2, $3, COALESCE($4::date, CURRENT_DATE))`,
 	insertItem: `INSERT INTO order_items (org_id, order_id, product_id, quantity, unit_price)
@@ -471,11 +488,59 @@ const LIST_ORDERS_SQL = `SELECT o.order_id, o.order_date::text AS order_date,
 
 BUSINESS_SQL.push(LIST_ORDERS_SQL);
 
+/**
+ * Server-computed totals over ALL orders matching the list_orders
+ * filters (not just the returned page, cursor ignored). This exists
+ * so the model never has to borrow whole-company monthly totals from
+ * get_sales_summary when answering about one customer: with a
+ * customerId filter, filteredTotals and customerMonthly are that
+ * customer's own numbers.
+ */
+export interface FilteredOrderTotals {
+	[key: string]: unknown;
+	orders: number;
+	revenue: number;
+}
+
+export interface CustomerMonthlyRow {
+	[key: string]: unknown;
+	month: string;
+	orders: number;
+	revenue: number;
+}
+
+const FILTERED_TOTALS_SQL = `SELECT COUNT(DISTINCT o.order_id)::int AS orders,
+		COALESCE(SUM(oi.quantity * oi.unit_price), 0)::float8 AS revenue
+	FROM orders o
+	LEFT JOIN order_items oi ON oi.org_id = o.org_id AND oi.order_id = o.order_id
+	WHERE o.org_id = $1
+		AND ($2::date IS NULL OR o.order_date >= $2::date)
+		AND ($3::date IS NULL OR o.order_date <= $3::date)
+		AND ($4::text IS NULL OR o.customer_id = $4)
+		AND ($5::text IS NULL OR EXISTS (
+			SELECT 1 FROM order_items f
+			WHERE f.org_id = o.org_id AND f.order_id = o.order_id AND f.product_id = $5))`;
+
+const CUSTOMER_MONTHLY_SQL = `SELECT to_char(o.order_date, 'YYYY-MM') AS month,
+		COUNT(DISTINCT o.order_id)::int AS orders,
+		COALESCE(SUM(oi.quantity * oi.unit_price), 0)::float8 AS revenue
+	FROM orders o
+	JOIN order_items oi ON oi.org_id = o.org_id AND oi.order_id = o.order_id
+	WHERE o.org_id = $1 AND o.customer_id = $2
+	GROUP BY month ORDER BY month`;
+
+BUSINESS_SQL.push(FILTERED_TOTALS_SQL, CUSTOMER_MONTHLY_SQL);
+
 export async function listOrders(
 	exec: QueryExecutor,
 	orgId: string,
 	filters: ListOrdersFilters,
-): Promise<{ orders: OrderSummaryRow[]; nextCursor: string | null }> {
+): Promise<{
+	orders: OrderSummaryRow[];
+	nextCursor: string | null;
+	filteredTotals: FilteredOrderTotals;
+	customerMonthly: CustomerMonthlyRow[] | null;
+}> {
 	const after = filters.cursor ? decodeOrderCursor(filters.cursor) : null;
 	return forTenant(exec, orgId, async (tx) => {
 		// Fetch one extra row: its presence means there is a next page.
@@ -491,9 +556,21 @@ export async function listOrders(
 		]);
 		const page = rows.slice(0, filters.limit);
 		const last = page[page.length - 1];
+		const totals = await tx.query<FilteredOrderTotals>(FILTERED_TOTALS_SQL, [
+			orgId,
+			filters.fromDate ?? null,
+			filters.toDate ?? null,
+			filters.customerId ?? null,
+			filters.productId ?? null,
+		]);
+		const customerMonthly = filters.customerId
+			? await tx.query<CustomerMonthlyRow>(CUSTOMER_MONTHLY_SQL, [orgId, filters.customerId])
+			: null;
 		return {
 			orders: page,
 			nextCursor: rows.length > filters.limit && last ? encodeOrderCursor(last) : null,
+			filteredTotals: totals[0] ?? { orders: 0, revenue: 0 },
+			customerMonthly,
 		};
 	});
 }
@@ -591,8 +668,16 @@ export interface CreateOrderInput {
 }
 
 export interface CreatedOrder {
-	/** Step 15: outbox events written in the same transaction. */
-	eventIds: Array<{ eventId: string; name: "order.created" | "sales.threshold_reached" }>;
+	/**
+	 * Step 15/21: outbox events written in the same transaction —
+	 * order.created, sales.threshold_reached when the month crossed
+	 * the company threshold, and stock.low for any item this sale
+	 * left at/below its reorder point.
+	 */
+	eventIds: Array<{
+		eventId: string;
+		name: "order.created" | "sales.threshold_reached" | "stock.low";
+	}>;
 	orderId: string;
 	orderDate: string;
 	customerId: string;
@@ -607,10 +692,24 @@ export interface CreatedOrder {
  * validate the customer and every product against the caller's own
  * company, copy each product's CURRENT catalog price into
  * unit_price (the price at the time of sale, as designed in step 5),
- * insert the order and its items, and read the order back. Any
- * failure rolls the whole transaction back — no half-written order
- * can survive. "Not found" is identical for a missing id and another
- * company's id, so the tool cannot be used to probe other companies.
+ * take each item's quantity OFF the shelf (step 21: stock_levels
+ * decrement + a 'sale' row in the stock_movements ledger, reference
+ * = this order's id), insert the order and its items, and read the
+ * order back. If any item has insufficient stock the WHOLE order is
+ * refused with a clear error and nothing is written — no order, no
+ * items, no movement, no partial decrement. An item this sale leaves
+ * at/below its reorder point emits stock.low in the same
+ * transaction. Any failure rolls the whole transaction back — no
+ * half-written order can survive. "Not found" is identical for a
+ * missing id and another company's id, so the tool cannot be used
+ * to probe other companies.
+ *
+ * submit_draft (src/draft.ts) creates its order through this same
+ * function, so drafts decrement stock exactly like create_order.
+ * Bulk CSV import (src/imports.ts) deliberately does NOT come
+ * through here and does NOT decrement: those are historical orders
+ * being recorded after the fact, and their stock already left the
+ * shelf when the sale originally happened.
  */
 export async function createOrder(
 	exec: QueryExecutor,
@@ -643,19 +742,71 @@ export async function createOrder(
 		if (customers.length === 0) {
 			throw new ToolDataError("Customer not found in your company. Check the customer id and try again.");
 		}
-		const priced: Array<{ productId: string; quantity: number; unitPrice: number }> = [];
+		const priced: Array<{
+			productId: string;
+			name: string;
+			reorderPoint: number;
+			quantity: number;
+			unitPrice: number;
+		}> = [];
 		for (const item of input.items) {
-			const products = await tx.query<{ product_id: string; unit_price: number }>(
-				CREATE_ORDER_SQL.product,
-				[orgId, item.productId],
-			);
+			const products = await tx.query<{
+				product_id: string;
+				name: string;
+				reorder_point: number;
+				unit_price: number;
+			}>(CREATE_ORDER_SQL.product, [orgId, item.productId]);
 			if (products.length === 0) {
 				throw new ToolDataError("Product not found in your company. Check the product id and try again.");
 			}
 			priced.push({
 				productId: item.productId,
+				name: products[0]!.name,
+				reorderPoint: products[0]!.reorder_point,
 				quantity: item.quantity,
 				unitPrice: products[0]!.unit_price,
+			});
+		}
+		// Step 21: take the sold units off the shelf BEFORE writing
+		// the order, still inside this transaction. Every product was
+		// validated above, so a refusal here is only ever about stock.
+		// Locking each stock row (adjustStock's pattern) serializes
+		// concurrent orders of the same product; the check then reads
+		// the latest level, and stock can never go negative. A throw
+		// rolls back every decrement already made for earlier items.
+		const afterSale: Array<{
+			productId: string;
+			name: string;
+			quantityOnHand: number;
+			reorderPoint: number;
+		}> = [];
+		for (const item of priced) {
+			await tx.query(CREATE_ORDER_SQL.ensureStock, [orgId, item.productId]);
+			const locked = await tx.query<{ quantity_on_hand: number }>(
+				CREATE_ORDER_SQL.lockStock,
+				[orgId, item.productId],
+			);
+			const onHand = locked[0]!.quantity_on_hand;
+			if (onHand < item.quantity) {
+				throw new ToolDataError(
+					`Insufficient stock for ${item.name}: ${onHand} on hand, ${item.quantity} requested. ` +
+						"The whole order was refused and nothing was written. " +
+						"Reduce the quantity, receive a delivery, or adjust stock first, then try again.",
+				);
+			}
+			await tx.query(CREATE_ORDER_SQL.decrementStock, [orgId, item.productId, item.quantity]);
+			await tx.query(CREATE_ORDER_SQL.insertSaleMovement, [
+				orgId,
+				`mov-${crypto.randomUUID()}`,
+				item.productId,
+				-item.quantity,
+				orderId,
+			]);
+			afterSale.push({
+				productId: item.productId,
+				name: item.name,
+				quantityOnHand: onHand - item.quantity,
+				reorderPoint: item.reorderPoint,
 			});
 		}
 		await tx.query(CREATE_ORDER_SQL.insertOrder, [orgId, orderId, input.customerId, input.orderDate ?? null]);
@@ -679,7 +830,7 @@ export async function createOrder(
 		const row = rows[0]!;
 		// Step 15: the event rows join THIS transaction (transactional
 		// outbox) — commit together or not at all.
-		const eventIds = await emitOrderEvents(tx, orgId, {
+		const orderEventIds = await emitOrderEvents(tx, orgId, {
 			orderId: row.order_id,
 			orderDate: row.order_date,
 			customerId: row.customer_id,
@@ -687,8 +838,12 @@ export async function createOrder(
 			items: row.items,
 			total: row.total,
 		});
+		// Step 21: a sale that leaves an item at/below its reorder
+		// point announces stock.low in the same transaction, deduped
+		// per order so a later sale at the same level re-fires.
+		const stockLowEventIds = await emitStockLow(tx, orgId, afterSale, orderId);
 		return {
-			eventIds,
+			eventIds: [...orderEventIds, ...stockLowEventIds],
 			orderId: row.order_id,
 			orderDate: row.order_date,
 			customerId: row.customer_id,

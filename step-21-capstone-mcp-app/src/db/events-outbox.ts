@@ -5,7 +5,12 @@ import type { OrderCreatedPayload, ThresholdReachedPayload } from "../events";
  * Writing events into the transactional outbox (step 15), inside
  * the transaction that created the order. Kept in the db layer so
  * create_order (src/db/queries.ts) and the bulk-import consumer
- * (src/imports.ts) emit through the exact same code path.
+ * (src/imports.ts) emit through the exact same code path. The
+ * stock.low emitter (step 21) lives here too, so both the sales
+ * layer (a sale dropping stock) and the inventory layer
+ * (src/db/inventory.ts) share it without a circular import:
+ * inventory.ts imports queries.ts, so queries.ts cannot import
+ * inventory.ts.
  */
 
 // --- Emitting (inside the caller's transaction) ------------------------------
@@ -100,3 +105,50 @@ export async function emitOrderEvents(
 	return written;
 }
 
+
+/**
+ * Emit stock.low into the transactional outbox (step 15 machinery)
+ * for products at/below their reorder point, INSIDE the caller's
+ * transaction. The event id is deterministic per product + level, so
+ * the same low level is announced once; when the level changes, a
+ * new event can fire. Payload is ids/numbers only — never notes.
+ */
+export async function emitStockLow(
+	tx: QueryExecutor,
+	orgId: string,
+	products: Array<{ productId: string; name: string; quantityOnHand: number; reorderPoint: number }>,
+	dedupeKey?: string,
+): Promise<Array<{ eventId: string; name: "stock.low" }>> {
+	const written: Array<{ eventId: string; name: "stock.low" }> = [];
+	for (const product of products) {
+		if (product.quantityOnHand > product.reorderPoint) continue;
+		// Deterministic per product + level, so repeated purchase
+		// orders at the same low level announce once. A stock-changing
+		// caller passes its movement/PO/order id as dedupeKey, so a
+		// product that restocks and later drops back to the same level
+		// through a NEW movement re-fires instead of being deduped
+		// forever.
+		const eventId =
+			`evt-stock-low-${product.productId}-${product.quantityOnHand}-${product.reorderPoint}` +
+			(dedupeKey ? `-${dedupeKey}` : "");
+		const inserted = await tx.query<{ event_id: string }>(
+			`INSERT INTO event_outbox (org_id, event_id, name, payload)
+			 VALUES ($1, $2, 'stock.low', $3::jsonb)
+			 ON CONFLICT (org_id, event_id) DO NOTHING
+			 RETURNING event_id`,
+			[
+				orgId,
+				eventId,
+				JSON.stringify({
+					productId: product.productId,
+					quantityOnHand: product.quantityOnHand,
+					reorderPoint: product.reorderPoint,
+					suggestedAction:
+						"Tell the user this product is at or below its reorder point; call low_stock_report for the full list and create_purchase_order to reorder.",
+				}),
+			],
+		);
+		if (inserted.length > 0) written.push({ eventId, name: "stock.low" });
+	}
+	return written;
+}

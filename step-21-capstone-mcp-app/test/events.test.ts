@@ -47,6 +47,8 @@ beforeAll(async () => {
 		"0009_report_task_states.sql",
 		"0010_events.sql",
 		"0011_audit_log.sql",
+		// Step 21: create_order decrements stock (migration 0013).
+		"0013_inventory.sql",
 	]) {
 		await db.exec(readFileSync(join(migrationsDir, file), "utf8"));
 	}

@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { PGlite } from "@electric-sql/pglite";
 import { vector } from "@electric-sql/pglite-pgvector";
 import { beforeAll, describe, expect, it } from "vitest";
-import { ToolDataError, forTenant, type QueryExecutor } from "../src/db/queries";
+import { ToolDataError, createOrder, forTenant, type QueryExecutor } from "../src/db/queries";
 import {
 	adjustStock,
 	createProduct,
@@ -333,6 +333,125 @@ describe("stock adjustment + catalog maintenance (audit fix K)", () => {
 		});
 		const after = await lowStockReport(exec, ORG_A, { limit: 100 });
 		expect(after.lowStock.find((p) => p.productId === product.productId)?.suggestedQuantity).toBe(0);
+	});
+});
+
+describe("create_order sale decrement (step 21)", () => {
+	async function aCustomerId(): Promise<string> {
+		const rows = await exec.query<{ customer_id: string }>(
+			"SELECT customer_id FROM customers WHERE org_id = $1 ORDER BY customer_id LIMIT 1",
+			[ORG_A],
+		);
+		return rows[0]!.customer_id;
+	}
+
+	async function counts(): Promise<{ orders: number; items: number; saleMovements: number }> {
+		const rows = await exec.query<{ orders: number; items: number; sale_movements: number }>(
+			`SELECT
+				(SELECT COUNT(*) FROM orders WHERE org_id = $1)::int AS orders,
+				(SELECT COUNT(*) FROM order_items WHERE org_id = $1)::int AS items,
+				(SELECT COUNT(*) FROM stock_movements
+					WHERE org_id = $1 AND movement_type = 'sale')::int AS sale_movements`,
+			[ORG_A],
+		);
+		return {
+			orders: rows[0]!.orders,
+			items: rows[0]!.items,
+			saleMovements: rows[0]!.sale_movements,
+		};
+	}
+
+	it("an order decrements stock, writes a 'sale' movement and emits stock.low at the reorder point", async () => {
+		const product = await createProduct(exec, ORG_A, {
+			name: "Sale Decrement Test Rice",
+			categoryName: "Sale Decrement Test Category",
+			unitPrice: 100,
+			reorderPoint: 2,
+			openingQuantity: 5,
+		});
+		const created = await createOrder(exec, ORG_A, {
+			customerId: await aCustomerId(),
+			items: [{ productId: product.productId, quantity: 3 }],
+		});
+		// 5 - 3 = 2, exactly the reorder point: low, and announced.
+		const levels = await getStockLevels(exec, ORG_A, { limit: 100 });
+		const after = levels.find((row) => row.productId === product.productId)!;
+		expect(after.quantityOnHand).toBe(2);
+		expect(after.lowStock).toBe(true);
+		expect(created.eventIds.map((e) => e.name)).toContain("order.created");
+		expect(created.eventIds.map((e) => e.name)).toContain("stock.low");
+		const movements = await exec.query<{
+			movement_type: string;
+			quantity_delta: number;
+			reference: string;
+		}>(
+			`SELECT movement_type, quantity_delta, reference FROM stock_movements
+			 WHERE org_id = $1 AND product_id = $2 AND movement_type = 'sale'`,
+			[ORG_A, product.productId],
+		);
+		expect(movements).toEqual([
+			{ movement_type: "sale", quantity_delta: -3, reference: created.orderId },
+		]);
+	});
+
+	it("insufficient stock refuses the whole order and writes nothing", async () => {
+		const product = await createProduct(exec, ORG_A, {
+			name: "Sale Refusal Test Oil",
+			categoryName: "Sale Decrement Test Category",
+			unitPrice: 100,
+			reorderPoint: 1,
+			openingQuantity: 2,
+		});
+		const before = await counts();
+		await expect(
+			createOrder(exec, ORG_A, {
+				customerId: await aCustomerId(),
+				items: [{ productId: product.productId, quantity: 3 }],
+			}),
+		).rejects.toThrow(
+			"Insufficient stock for Sale Refusal Test Oil: 2 on hand, 3 requested",
+		);
+		// No order, no items, no sale movement — and stock untouched.
+		expect(await counts()).toEqual(before);
+		const levels = await getStockLevels(exec, ORG_A, { limit: 100 });
+		expect(
+			levels.find((row) => row.productId === product.productId)?.quantityOnHand,
+		).toBe(2);
+	});
+
+	it("a short second item rolls back the first item's decrement too", async () => {
+		const plenty = await createProduct(exec, ORG_A, {
+			name: "Sale Rollback Test Tea",
+			categoryName: "Sale Decrement Test Category",
+			unitPrice: 100,
+			reorderPoint: 1,
+			openingQuantity: 10,
+		});
+		const short = await createProduct(exec, ORG_A, {
+			name: "Sale Rollback Test Ghee",
+			categoryName: "Sale Decrement Test Category",
+			unitPrice: 100,
+			reorderPoint: 1,
+			openingQuantity: 1,
+		});
+		const before = await counts();
+		await expect(
+			createOrder(exec, ORG_A, {
+				customerId: await aCustomerId(),
+				items: [
+					{ productId: plenty.productId, quantity: 4 },
+					{ productId: short.productId, quantity: 2 },
+				],
+			}),
+		).rejects.toThrow("Insufficient stock for Sale Rollback Test Ghee");
+		expect(await counts()).toEqual(before);
+		const levels = await getStockLevels(exec, ORG_A, { limit: 100 });
+		expect(
+			levels.find((row) => row.productId === plenty.productId)?.quantityOnHand,
+		).toBe(10);
+		expect(
+			levels.find((row) => row.productId === short.productId)?.quantityOnHand,
+		).toBe(1);
 	});
 });
 

@@ -42,9 +42,19 @@ beforeAll(async () => {
 	const db = new PGlite({ extensions: { vector } });
 	pg = db;
 	const migrationsDir = join(dirname(fileURLToPath(import.meta.url)), "..", "db", "migrations");
-	for (const file of ["0001_staging_flat_sales.sql", "0002_normalized_3nf.sql", "0003_rls_and_app_role.sql", "0004_tenants_and_company_settings.sql", "0005_pgvector_policies_and_product_descriptions.sql", "0006_company_playbook_settings.sql", "0010_events.sql", "0011_audit_log.sql"]) {
+	for (const file of ["0001_staging_flat_sales.sql", "0002_normalized_3nf.sql", "0003_rls_and_app_role.sql", "0004_tenants_and_company_settings.sql", "0005_pgvector_policies_and_product_descriptions.sql", "0006_company_playbook_settings.sql", "0010_events.sql", "0011_audit_log.sql",
+		// Step 21: submit_draft decrements stock via createOrder.
+		"0013_inventory.sql"]) {
 		await db.exec(readFileSync(join(migrationsDir, file), "utf8"));
 	}
+	// Seeded Basmati stock is exactly 3 and the first submit test
+	// sells 3, which would leave the later submit test with an
+	// (honest) insufficient-stock refusal instead of the behaviour
+	// it tests. Top every seeded level up; the decrement itself is
+	// proven in test/inventory.test.ts.
+	await db.query(
+		"UPDATE stock_levels SET quantity_on_hand = quantity_on_hand + 100",
+	);
 	exec = {
 		async query<Row extends Record<string, unknown>>(sql: string, params: unknown[] = []) {
 			const result = await db.query(sql, params as unknown[]);
