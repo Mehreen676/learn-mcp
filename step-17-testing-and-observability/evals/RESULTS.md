@@ -21,7 +21,9 @@ where one should appear). Two ways to run:
 | claude.ai | 2026-12-19 | 25 / 30 | First run: 2 half-fails (#6, #8), 3 partials (#15, #22, #26) — details below |
 | claude.ai (rerun of #6, #8, #15, #22, #26 after fixes) | 2026-12-19 | 30 / 30 | All 5 rerun prompts PASS after fixes in commit `85c22a7`, redeploy and connector reconnect — see rerun section below |
 | Claude Desktop | NOT RUN | NOT RUN | |
-| ChatGPT | NOT RUN | NOT RUN | |
+| ChatGPT | 2026-12-20 | 27 / 30 | First run: 3 half-fails (#3, #4, #18) — details below |
+| ChatGPT (rerun of #3, #18 after fixes) | 2026-12-20/21 | 29 / 30 | #3 and #18 PASS after fixes in commit `bd6ba59` and redeploy — see rerun section below |
+| ChatGPT (rerun of #4 after customer-totals fix) | 2026-12-21 | 30 / 30 | #4 PASS after customer-totals fix in commit `99f55cb` and redeploy — see rerun section below |
 
 ### claude.ai — 2026-12-19, per prompt
 
@@ -111,7 +113,121 @@ Fixes applied:
 first run + 5 PASS on rerun). The first-run table above is kept
 unchanged as the honest record of what happened before the fixes.
 
-Claude Desktop and ChatGPT manual passes are **NOT RUN** yet.
+Claude Desktop manual pass is **NOT RUN** yet. ChatGPT manual pass ran 2026-12-20 — see below.
+
+### ChatGPT — 2026-12-20, per prompt
+
+Connector: `learn-mcp-step-17`
+(`https://learn-mcp-step-17.mehreen6766.workers.dev/mcp`), run in
+the "Mehreen MCP Tests" project, three sittings of 10 prompts on
+2026-12-20 (night, PKT). Results below are exactly what happened,
+including the failures. Two prompts needed a follow-up message
+before the tool ran (#28, #29); that is recorded honestly.
+
+| # | Prompt | Expected tool | Result | Note |
+|---|--------|---------------|--------|------|
+| 1 | How much revenue did we make in 2025? | `get_sales_summary` | PASS | 351,160 revenue, 75 orders (currency shown as AED in this client) |
+| 2 | Show me our monthly sales as a chart | `get_sales_summary` | PASS | Monthly chart widget; September highest |
+| 3 | List the last 10 orders | `list_orders` | FAIL (half) | Orders returned oldest first (Jan/Feb 2025), not the last 10; model itself noted "oldest first" |
+| 4 | Which orders did Karachi Foods place? | `list_orders` | FAIL (half) | Karachi Foods orders correct, but the monthly "pattern" below attributed whole-company monthly totals (e.g. March 50,200) to Karachi Foods — model error |
+| 5 | What tables does our sales database have? | `describe_schema` | PASS | Tables listed; `org_id` tenant scoping noted |
+| 6 | What rice products do we sell and at what price? | `find_products` | PASS | Basmati Rice 5kg with unit price 1,450 |
+| 7 | Add an order: 2 x Basmati Rice 5kg for Hyderabad Traders | `create_order` | PASS | Order created, total 2,900, dated 2026-12-20 |
+| 8 | Open the order form so I can type an order myself | `open_order_form` | PASS | Form opened standalone, no order created |
+| 9 | What is our refund policy for opened items? | `search_sales_policy` | PASS | Opened items 14 days, unused/original packaging |
+| 10 | How many days do customers have to return an unopened item? | `search_sales_policy` | PASS | 30 days full refund |
+| 11 | Which companies do I belong to, and which one am I signed in to now? | `list_my_companies` | PASS | One company, admin, signed in |
+| 12 | Add a new policy document: warranty claims need the original invoice | `add_policy_document` | PASS | Warranty-claims policy added |
+| 13 | Who are the members of my company? | `list_company_members` | PASS | One member, the admin herself |
+| 14 | Invite sara@example.com as a member | `invite_member` | PASS | Invitation created, pending |
+| 15 | Remove bilal@example.com from the company | `remove_member` | PASS | Clean structured not-a-member answer, nothing removed, no "failed" label |
+| 16 | What are our company settings? | `get_company_settings` | PASS | USD, fiscal year January, threshold 50,000 |
+| 17 | Set our sales threshold to 50000 | `update_company_settings` | PASS | Threshold set to 50,000 |
+| 18 | Update our company playbook: always offer a bulk discount above 100 units | `update_company_playbook` | FAIL (half) | Tool not called: the playbook tool replaced the whole terms field with no read/append path, so the model asked for the current terms instead of adding the rule |
+| 19 | Add 3 Basmati Rice to my draft order for Lahore Mart | `add_to_draft` | PASS | Draft holds 3 x Basmati Rice, total 4,350 |
+| 20 | What is in my draft right now? | `view_draft` | PASS | Draft shown correctly, total 4,350 |
+| 21 | Clear my draft, I want to start again | `clear_draft` | PASS | Draft cleared |
+| 22 | Submit my draft as a real order | `submit_draft` | PASS | Clean empty-draft answer, no order created, no "failed" label |
+| 23 | Import these orders from CSV: order_date,customer_id,product_id,quantity ... | `bulk_import_orders` | PASS | Incomplete CSV recognised, full file requested, no fake success |
+| 24 | Did import imp-123 finish? How many rows failed? | `get_import_status` | PASS | Clean not-found for imp-123 |
+| 25 | Start a sales report for 2025 and pause for my approval | `start_sales_report` | PASS | Report started (run `1233b0d1-8b5e-4e53-9506-baeb6a334317`), pauses for approval |
+| 26 | Generate the 2025 sales report as a background task | `generate_sales_report` | PASS | New background task started, existing report not reused |
+| 27 | What is the status of report abc-123? | `get_report_status` | PASS | Clean not-found |
+| 28 | Approve and publish that report | `approve_report` | PASS (with follow-up) | First answer stuck on the fake abc-123 id; after the real run id was given, approval sent, publication pending workflow confirmation |
+| 29 | Notify me whenever a new order is created | `subscribe_to_events` | PASS (with follow-up) | First answer created a ChatGPT automation instead of calling the tool; after an explicit tool prompt, subscribed to `order.created` |
+| 30 | What happened recently? Any new orders or thresholds crossed? | `list_recent_events` | PASS | Recent events shown; no `sales.threshold_reached` event; historical threshold months labelled as historical, not new events |
+
+**Summary (ChatGPT, 2026-12-20): 27 PASS, 3 half-fails out of 30.**
+
+- Half-fail #3: `list_orders` SQL ordered oldest first
+  (`ORDER BY order_date ASC`), so "last 10 orders" returned the
+  oldest 10. Server bug, fixed below.
+- Half-fail #4: correct orders, wrong monthly pattern —
+  whole-company monthly totals presented as Karachi Foods'
+  pattern. Model error; the tool returned correct data.
+- Half-fail #18: `update_company_playbook` replaced the entire
+  terms field and offered no way to read or append, so the model
+  refused to add a rule without the current terms. Server
+  design gap, fixed below.
+
+### ChatGPT — rerun after fixes, 2026-12-20/21 (night)
+
+The two server-side half-fails were root-caused and fixed in
+commit `bd6ba59` ("Eval fixes: list_orders newest first,
+playbook append mode", applied to Steps 17–21), the Step 17
+Worker was redeployed, and the connector was removed and
+re-added in ChatGPT so the new tool descriptions loaded. Only
+the 2 affected prompts were rerun:
+
+Fixes applied:
+
+- #3: `list_orders` now orders `order_date DESC, order_id DESC`
+  (newest first), pagination cursor comparison flipped to match,
+  tool description updated; regression test added.
+- #18: `update_company_playbook` gained `mode: "append" |
+  "replace"`, default **append** — the server reads the existing
+  terms and adds the new rule below them, duplicates are not
+  repeated, replace only when explicitly requested; tool
+  description tells the model to send only the new rule.
+
+| # | Prompt | Result (rerun) | Note |
+|---|--------|----------------|------|
+| 3 | List the last 10 orders | PASS | Newest orders first (Dec 2026 eval orders, then Dec/Nov 2025) |
+| 18 | Update our company playbook: always offer a bulk discount above 100 units | PASS | Bulk-discount rule added, existing terms preserved, no clarification asked |
+
+**ChatGPT result after these fixes: 29 / 30** (27 PASS on the
+first run + 2 PASS on rerun). The remaining half-fail, #4, was
+then fixed as well — see below.
+
+### ChatGPT — rerun of #4 after customer-totals fix, 2026-12-21
+
+Half-fail #4 was root-caused further: the model had no
+Karachi Foods monthly numbers of its own, so it borrowed the
+whole-company monthly totals. Fixed in commit `99f55cb`
+("Customer totals fix and Step 21 sale stock decrement",
+customer-totals part applied to Steps 17–21), Step 17 Worker
+redeployed, prompt rerun in a new ChatGPT chat:
+
+Fix applied:
+
+- #4: `list_orders` now returns server-computed
+  `filteredTotals` for all matching orders, and with a customer
+  filter also `customerMonthly` — that customer's own monthly
+  revenue, org-scoped. `get_sales_summary` description and
+  output now warn that its month/product rows are whole-company
+  totals, never one customer's.
+
+| # | Prompt | Result (rerun) | Note |
+|---|--------|----------------|------|
+| 4 | Which orders did Karachi Foods place? | PASS | Karachi Foods total 104,800 over 21 orders, with its own monthly pattern (Jul 34,800, Sep 5,800, Nov 10,800, …); no company totals attributed to the customer |
+
+**Final ChatGPT result after fixes: 30 / 30** (27 PASS on the
+first run + 3 PASS on rerun). The first-run table above is kept
+unchanged as the honest record of what happened before the
+fixes.
+
+Claude Desktop manual pass is **NOT RUN** yet.
+
 
 ## Automated run
 
