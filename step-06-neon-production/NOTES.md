@@ -390,26 +390,14 @@ npm run deploy             # wrangler deploy — once the setup values above are
 
 ## What I learned / What confused me
 
-<!-- DRAFT reflection lines — rewrite in your own words before tagging. -->
-- What I learned (DRAFT): safety that lives only in my WHERE clauses
-  is one forgotten filter away from a leak — moving the boundary
-  into the database (forced RLS, a role that cannot bypass it, the
-  company set per transaction) means the guarantee holds even when
-  my code has a bug, and pagination plus summaries are what make a
-  data tool usable by a model at all.
-- What was hard and how I got past it (DRAFT): understanding why a
-  role created in the Neon console would silently defeat every
-  policy (it joins neon_superuser and gets BYPASSRLS), and why the
-  tenant setting must be transaction-local so a pooled connection
-  cannot leak it — the fix in both cases was to create the role in
-  the migration with NOBYPASSRLS and to set the company only through
-  the one forTenant helper, then prove both with tests that connect
-  as the app role itself.
-- What I will learn next on my own (DRAFT): how step 7 turns this
-  per-transaction tenant context into a full multi-tenant
-  architecture (shared tables for most companies, dedicated
-  databases for enterprise ones) without the tools ever knowing
-  which tier they are serving.
+- What I learned: Mujhe ye samajh aya ke connection sahi ho to data
+  har jagah se mil jata hai, chahe mobile ho ya laptop. Database
+  internet par hi chalta hai isliye kahin se bhi khol sakte hain.
+- What was hard: Mujhe sab se mushkil connection lagana laga tha, kyun
+  ke Neon ka link lagana samajh nahi aa raha tha ke sahi laga hai ya
+  nahi. Account banana aur deploy karna us se easy tha.
+- What I will do better next time: Pehle test karungi ke data aa raha
+  hai ya nahi, agar data na aaye to phir link dobara check karungi.
 
 **Update — 9 Dec 2026:** This step is committed and tagged
 `step-06-done`. Client tests are complete in **both** clients —
