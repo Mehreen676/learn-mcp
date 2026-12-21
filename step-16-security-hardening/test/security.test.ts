@@ -16,6 +16,8 @@ import {
 	maskEmail,
 	mintConfirmation,
 	scopeError,
+	signWebhookPayload,
+	verifyWebhookSignature,
 	tokenClaimsError,
 } from "../src/security";
 
@@ -278,6 +280,58 @@ describe("audit log", () => {
 		} finally {
 			spy.mockRestore();
 		}
+	});
+	it("recovers after a transient audit failure", async () => {
+		const spy = vi.spyOn(console, "error").mockImplementation(() => undefined);
+		try {
+			const broken: QueryExecutor = {
+				query: async () => {
+					throw new Error("database down");
+				},
+			};
+			expect(
+				await auditLog(broken, {
+					orgId: ORG_A,
+					userId: "admin-1",
+					tool: "remove_member",
+					result: "error",
+				}),
+			).toBe(false);
+			// Database back: the next call writes normally again.
+			expect(
+				await auditLog(exec, {
+					orgId: ORG_A,
+					userId: "admin-1",
+					tool: "remove_member",
+					result: "ok",
+				}),
+			).toBe(true);
+			const rows = await exec.query<{ n: number }>(
+				"SELECT COUNT(*)::int AS n FROM audit_log WHERE org_id = $1 AND result = 'ok'",
+				[ORG_A],
+			);
+			expect(rows[0]!.n).toBeGreaterThan(0);
+		} finally {
+			spy.mockRestore();
+		}
+	});
+});
+
+describe("webhook signing", () => {
+	const SECRET = "test-webhook-signing-secret";
+	const BODY = JSON.stringify({ eventId: "evt-1", name: "order.created" });
+	it("signs and verifies a delivery", async () => {
+		const ts = 1_800_000_000;
+		const sig = await signWebhookPayload(SECRET, ts, BODY);
+		expect(sig).toMatch(/^v1=[0-9a-f]{64}$/);
+		expect(await verifyWebhookSignature(SECRET, ts, BODY, sig, ts)).toBe(true);
+	});
+	it("refuses tampered body, wrong secret and stale timestamp", async () => {
+		const ts = 1_800_000_000;
+		const sig = await signWebhookPayload(SECRET, ts, BODY);
+		expect(await verifyWebhookSignature(SECRET, ts, BODY + " ", sig, ts)).toBe(false);
+		expect(await verifyWebhookSignature("other-secret", ts, BODY, sig, ts)).toBe(false);
+		expect(await verifyWebhookSignature(SECRET, ts, BODY, sig, ts + 3600)).toBe(false);
 	});
 });
 

@@ -263,6 +263,7 @@ type StepEnv = Env & {
 	ORDER_IMPORTS_QUEUE?: Queue<ImportMessage>;
 	EVENTS_QUEUE?: Queue<EventMessage>;
 	CONFIRMATION_SECRET?: string;
+	WEBHOOK_SIGNING_SECRET?: string;
 	SALES_REPORT_WORKFLOW?: Workflow<ReportParams>;
 };
 
@@ -2577,6 +2578,7 @@ export default {
 				try {
 					const fanout = await processEventMessage(exec, body, {
 						checkMembership: (orgId, userId) => isStillMember(env.AUTH_DB, orgId, userId),
+						webhookSigningSecret: (env as StepEnv).WEBHOOK_SIGNING_SECRET,
 						recordInUserState: async (orgId, userId, event) => {
 							const namespace = env.USER_STATE;
 							if (!namespace) return;
@@ -2626,6 +2628,7 @@ export default {
 				} else {
 					const imported = await processImportBatch(exec, body, {
 						checkMembership: (orgId, userId) => isStillMember(env.AUTH_DB, orgId, userId),
+						webhookSigningSecret: (env as StepEnv).WEBHOOK_SIGNING_SECRET,
 					});
 					// Step 15: imported orders emit events too.
 					await publishEvents(

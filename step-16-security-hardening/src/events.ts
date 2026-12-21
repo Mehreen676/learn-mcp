@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { ToolDataError, forTenant, type QueryExecutor } from "./db/queries";
 import { makeTenantEnvelope, type TenantEnvelope } from "./tenant";
+import { signWebhookPayload } from "./security";
 
 /**
  * Step 15: Events (io.modelcontextprotocol/events, Beta).
@@ -379,6 +380,8 @@ export interface EventFanoutDeps {
 	checkMembership: (orgId: string, userId: string) => Promise<boolean>;
 	/** Injectable for tests; production passes global fetch. */
 	fetchFn?: typeof fetch;
+	/** When set, deliveries are HMAC-signed (see security.ts). */
+	webhookSigningSecret?: string;
 	/** Mirror delivery into the user's Durable Object (optional). */
 	recordInUserState?: (orgId: string, userId: string, event: StoredEvent) => Promise<void>;
 }
@@ -498,17 +501,30 @@ export async function processEventMessage(
 			}
 			let ok = false;
 			try {
+				const body = JSON.stringify({
+					eventId: event.eventId,
+					name: event.name,
+					timestamp: event.createdAt,
+					data: event.payload,
+				});
+				const headers: Record<string, string> = {
+					"Content-Type": "application/json",
+				};
+				if (deps.webhookSigningSecret) {
+					const ts = Math.floor(Date.now() / 1000);
+					headers["x-stockroom-timestamp"] = String(ts);
+					headers["x-stockroom-signature"] = await signWebhookPayload(
+						deps.webhookSigningSecret,
+						ts,
+						body,
+					);
+				}
 				const response = await fetchFn(subscriber.webhook_url, {
 					method: "POST",
 					redirect: "manual",
 					signal: AbortSignal.timeout(5000),
-					headers: { "Content-Type": "application/json" },
-					body: JSON.stringify({
-						eventId: event.eventId,
-						name: event.name,
-						timestamp: event.createdAt,
-						data: event.payload,
-					}),
+					headers,
+					body,
 				});
 				ok = response.status >= 200 && response.status < 300;
 			} catch {

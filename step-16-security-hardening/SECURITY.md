@@ -70,12 +70,17 @@ still cannot write.
   role-derived ceiling, not a client-chosen least-privilege
   scope; whether Claude/ChatGPT request `mcp:*` scopes now that
   the server issues them still needs a live reconnect to verify.
+  Until then an OIDC-only admin token carries the full admin
+  ceiling — least-privilege per client is not yet provable.
 - `add_policy_document` (replace) and `clear_draft` are
   destructive-hinted but do not yet ask for sealed confirmation
   like `remove_member` does (which is now single-use).
-- Webhook deliveries are not yet signed (Standard Webhooks HMAC
-  is the next hardening step); receivers should treat payloads as
-  untrusted and re-fetch with tools.
+- Webhook deliveries are HMAC-SHA256 signed (`v1=` over
+  `timestamp.body`, 5-minute replay window) ONLY when the
+  `WEBHOOK_SIGNING_SECRET` Worker secret is set; until it is set
+  on the deployed Worker, deliveries go unsigned and receivers
+  should treat payloads as untrusted and re-fetch with tools.
+  Verify with `verifyWebhookSignature` in `src/security.ts`.
 - Push event delivery (`events/stream`) is not offered by this
   stateless Worker; poll + webhook only.
 - The audit log is written after the action in a separate

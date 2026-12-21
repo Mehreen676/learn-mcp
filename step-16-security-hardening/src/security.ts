@@ -29,6 +29,9 @@ import { forTenant, type QueryExecutor } from "./db/queries";
  *   the binding, and the payload carries a hash of the exact
  *   arguments — the codec only binds what we give it, so we give
  *   it everything that must not change between the two calls.
+ * - Webhook signing: deliveries carry an HMAC-SHA256 signature
+ *   (timestamp + body) when WEBHOOK_SIGNING_SECRET is set, so a
+ *   receiver can verify the payload really came from us.
  * - Audit log: who called which consequential tool, when, with
  *   what result. Never secrets, never full personal data (emails
  *   are masked to their domain).
@@ -321,4 +324,58 @@ export async function auditLog(
 		);
 		return false;
 	}
+}
+
+// --- Webhook signing ---------------------------------------------------------
+
+/**
+ * Sign one webhook delivery: HMAC-SHA256 over `${timestamp}.${body}`
+ * (Standard Webhooks shape). Returns `v1=<hex>`. The timestamp is
+ * inside the signed string so a captured delivery cannot be
+ * replayed later with a fresh timestamp.
+ */
+export async function signWebhookPayload(
+	secret: string,
+	timestampSeconds: number,
+	body: string,
+): Promise<string> {
+	const key = await crypto.subtle.importKey(
+		"raw",
+		new TextEncoder().encode(secret),
+		{ name: "HMAC", hash: "SHA-256" },
+		false,
+		["sign"],
+	);
+	const mac = await crypto.subtle.sign(
+		"HMAC",
+		key,
+		new TextEncoder().encode(`${timestampSeconds}.${body}`),
+	);
+	const hex = [...new Uint8Array(mac)]
+		.map((b) => b.toString(16).padStart(2, "0"))
+		.join("");
+	return `v1=${hex}`;
+}
+
+/**
+ * Verify a delivery signature in constant time. Also refuses
+ * timestamps more than `toleranceSeconds` from now (replay guard).
+ */
+export async function verifyWebhookSignature(
+	secret: string,
+	timestampSeconds: number,
+	body: string,
+	signature: string,
+	nowSeconds: number = Math.floor(Date.now() / 1000),
+	toleranceSeconds = 300,
+): Promise<boolean> {
+	if (!Number.isFinite(timestampSeconds)) return false;
+	if (Math.abs(nowSeconds - timestampSeconds) > toleranceSeconds) return false;
+	const expected = await signWebhookPayload(secret, timestampSeconds, body);
+	if (expected.length !== signature.length) return false;
+	let diff = 0;
+	for (let i = 0; i < expected.length; i++) {
+		diff |= expected.charCodeAt(i) ^ signature.charCodeAt(i);
+	}
+	return diff === 0;
 }

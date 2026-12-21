@@ -91,7 +91,7 @@ https://learn-mcp-step-16.mehreen6766.workers.dev/mcp
 - Org ID `c9b684bf-3708-40c5-a31b-65bb3e07f66e`; seed + policies
   copy ho gaye (3 policy documents, 15 passages, 7 product
   embeddings).
-- Tests **179/179** pass (laptop par bhi), typecheck clean.
+- Tests **192/192** pass (badge ke mutabiq; audit fixes ke baad ka count), typecheck clean.
 - **Claude test PASS:** 2025 sales summary 351,160 revenue /
   75 orders / 334 units — bilkul canonical totals. `remove_member`
   se khud ko hatane ki koshish server ne refuse kar di:
@@ -118,8 +118,9 @@ https://learn-mcp-step-16.mehreen6766.workers.dev/mcp
 
 ## Tests
 
-179/179 passing locally (167 inherited + 12 new in
-`test/security.test.ts`), typecheck clean.
+192/192 passing (audit-fix count, badge se match). Is ke baad
+webhook-signing (2) aur audit-recovery (1) tests add hue hain —
+agle run par count 195 expected hai, abhi claim nahi kiya.
 
 ## Reflection (DRAFT — apne alfaz me badalna hai)
 
