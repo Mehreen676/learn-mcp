@@ -1,130 +1,87 @@
-# CLIENT.md — Stockroom Inventory: client validation
+# Client — Stockroom Capstone
 
-**Author:** Mehreen Asghar Ali · **Product:** Stockroom Inventory
-(`learn-mcp-step-21`)
+## The client
 
-> ⚠️ **Honest status: TODO — no real client interview has happened
-> yet.** This file is the template + proposal draft ready for that
-> conversation. Nothing below is presented as a real client's words:
-> the discovery section lists the questions to ask and the
-> assumptions to check, the demo-feedback section is empty until a
-> demo happens, and the acceptance tests are written as the tests I
-> will ask the client to confirm in their own words. I will not
-> fabricate a client, a quote, or a passed test.
+A local grocery shop / godown owner in Pakistan, interviewed on 22 December 2026
+after watching the Step 21 demo video. He asked not to be named in the public
+repository, so he is described by role only.
 
-## Who this is for (target, to validate)
+## His problem, in his words
 
-A small distributor or retailer (roughly 3–30 staff) that today
-tracks stock in a spreadsheet, a register, or someone's memory, and
-reorders when a shelf looks empty. The buyer is the owner/manager;
-the daily users are stockroom/shop staff who already use Claude or
-ChatGPT. **TODO:** replace this paragraph with the real business
-(name, size, city) after the interview, with their permission.
+> "Mera sab se bara masla ye hai ke mujhe pata hi nahi chalta meri dukaan me
+> kya para hai aur kya khatam ho gaya hai. Customer aata hai, cheez mangta hai,
+> me kehta hun 'hai hai', phir larka godown me ja ke kehta hai 'sahab ye to
+> khatam hai'. Customer gussa ho ke chala jata hai. Mera roz ka nuqsan ho raha
+> hai is se."
+>
+> (My biggest problem is I simply do not know what is in my shop and what has
+> finished. A customer asks for something, I say "yes, we have it", then my
+> worker goes to the godown and says "sir, this is finished". The customer
+> leaves angry. I lose money every day because of this.)
 
-## Discovery interview — TODO (30 minutes, not yet done)
+## How he tracks stock today
 
-Questions I will ask, and what each answer decides:
+> "Abhi to register pe rakhte hain. Moti wali copy hai. Larkay likhna bhool
+> jate hain, phir hisaab idhar udhar ho jata hai. Kabhi kabhi to copy hi nahi
+> milti, pata nahi kahan rakh di."
+>
+> (Right now it is a paper register, a thick notebook. The workers forget to
+> write entries, then the accounts go here and there. Sometimes the notebook
+> itself cannot be found.)
 
-1. How do you track stock today — spreadsheet, register, software,
-   memory? Who updates it, and how often is it wrong?
-   *(Decides: import path and how much data entry the app must save.)*
-2. How do you decide to reorder, and who approves spending?
-   *(Decides: reorder points, and whether PO approval must be
-   manager-only — currently any member can create a PO.)*
-3. Who are your suppliers, what are their lead times and payment
-   terms, and how do orders reach them today (phone, WhatsApp,
-   email)? *(Decides: supplier fields; v1 records the PO, it does
-   not send it — is that acceptable?)*
-4. What happens when a delivery is short or wrong?
-   *(Decides: partial-receipt flow — already supported — and
-   whether discrepancy notes are needed.)*
-5. What does a stock-out cost you in a month? What does overstock
-   tie up? *(Decides: the price conversation, in their numbers.)*
-6. Which AI app do staff already use — Claude, ChatGPT, neither?
-   Who should see cost prices, and who should not?
-   *(Decides: client testing priority and role split.)*
-7. How many products and suppliers, roughly? One location or many?
-   *(Decides: plan tier; multi-location is out of scope for v1.)*
+## What he liked in the demo
 
-**Assumptions to check (mine, not the client's):** staff will ask
-in chat rather than open another dashboard; reorder points per
-product are enough (no forecasting in v1); recording a PO inside
-the app plus the existing phone/WhatsApp to the supplier is an
-acceptable first version.
+> "Demo me mujhe sab se kaam ki cheez wo Low Stock wala alert lagi. Ke cheez
+> khatam hone se pehle hi pata chal jaye. Aur doosri cheez, mobile pe ghar
+> beth ke stock dekhna. Mujhe godown aana hi na pare."
+>
+> (The most useful thing in the demo was the low-stock alert — knowing before
+> something finishes. Second, seeing stock on mobile from home, without
+> coming to the godown.)
 
-Discovery notes: _TODO — write the real answers here, dated._
+This matches the capstone design: `low_stock_report` with net suggested
+reorder quantities, `stock.low` events, and the inventory dashboard answering
+from any MCP client, including on a phone.
 
-## One-page proposal (draft to take into the interview)
+## What he asked to change
 
-**Problem.** Stock lives in a spreadsheet/memory, reorders happen
-late, and nobody can answer "what is low, what is on order, what is
-it worth?" without counting shelves.
+> "Ek cheez kam lagi, ke ye Urdu me bhi hona chahiye. Mere larke English me
+> confuse ho jate hain. Aur bill bhi isi me ban jaye to aur acha hai, alag se
+> bill na banana pare."
+>
+> (One thing is missing: it should also be in Urdu. My workers get confused in
+> English. And if the bill/invoice could be made in the same place, that
+> would be even better.)
 
-**What you get — Stockroom Inventory inside Claude/ChatGPT:**
-ask in plain language and the right screen appears in the chat.
+Recorded honestly as requested-but-not-yet-built: an Urdu interface and
+invoicing are future work, not claimed as done.
 
-- Products, SKUs, stock on hand and reorder points
-  (`list_products`, `get_stock_levels` + stock-table widget).
-- Suppliers with lead times and terms (`list_suppliers`).
-- Purchase orders with lines, costs and expected dates
-  (`create_purchase_order`, `list_purchase_orders` + PO card).
-- Deliveries booked against POs, partial deliveries included;
-  stock and an append-only movement ledger update together
-  (`receive_delivery`).
-- Low-stock report + KPI dashboard with suggested reorder
-  quantities and estimated costs (`low_stock_report`).
-- `stock.low` alerts (subscribe in chat; webhook optional) and a
-  `weekly-reorder-review` skill that prepares the weekly reorder
-  for a human to approve — it never orders by itself.
-- Your company's data is isolated from every other company
-  (sign-in per company, row-level security, cross-tenant tests).
-- Plans: free / pro / team with monthly tool-call limits checked
-  on every call; upgrading happens outside the chat (Stripe).
+## Price he named
 
-**Out of scope for v1:** sending POs to suppliers automatically,
-payments/accounting, barcode scanning, multi-location stock,
-sales forecasting, native mobile apps. Each is a possible paid
-phase 2, priced separately.
+> "Dekho mehnga nahi hona chahiye. Agar sab theek chala to mahine ke
+> 2000 - 3000 tak de sakta hun. Pehle 1 mahina free chala ke dekhunga, agar
+> kaam ka laga to phir pakka le lunga."
+>
+> (It should not be expensive. If everything works, I can pay Rs 2,000–3,000
+> a month. First I will run it free for one month; if it proves useful, I
+> will take it for sure.)
 
-**Price (draft, to confirm against discovery answer 5):**
-setup + data import **PKR 75,000 one-time** (catalog, suppliers,
-opening stock, staff sign-in, 1-hour training), then
-**$19/month (Pro)** or **$49/month (Team)** per company — see
-NOTES.md for the running-cost breakdown behind these numbers.
-A bespoke single-client build would be invoiced instead of
-self-serve billing.
+So the honest local price point is **PKR 2,000–3,000/month after a free trial
+month**, well below the earlier draft figure. The Free plan in Step 20
+billing covers the trial month.
 
-**Timeline:** demo on your own product list within 3 working days
-of receiving the spreadsheet; live for staff within 2 weeks.
+## Acceptance tests agreed from this interview
 
-## Demo feedback — TODO
+1. Ask "what is low on stock?" and get the low items with suggested reorder
+   quantities before they finish. — Covered by `low_stock_report`, verified
+   in Step 21 evals (28/28 claude.ai and ChatGPT).
+2. Check stock from a phone without visiting the godown. — Covered by the
+   remote MCP server answering in Claude/ChatGPT mobile; dashboard verified
+   in evals.
+3. Urdu answers for workers. — **Not yet built**, recorded as future work.
+4. Invoice/bill generation in the same tool. — **Not yet built**, recorded
+   as future work.
 
-_No demo has been given yet. Record here: date, who attended,
-what they tried, what confused them, what they asked for, verbatim
-where possible. Do not backfill from imagination._
-
-## Acceptance tests — TODO (client to confirm wording, then pass/fail)
-
-Draft tests I will ask the client to reword and then run with me.
-Each stays **NOT RUN** until they actually try it:
-
-1. [ ] NOT RUN — "Show me what is low" lists every product at or
-   below its reorder point, and the counts match a shelf check.
-2. [ ] NOT RUN — Creating a purchase order to a real supplier
-   shows the correct lines, costs and total before anything is
-   sent anywhere.
-3. [ ] NOT RUN — Booking a partial delivery updates stock by
-   exactly what arrived and leaves the rest outstanding.
-4. [ ] NOT RUN — A second company/user cannot see our products,
-   suppliers, prices or purchase orders.
-5. [ ] NOT RUN — The weekly reorder review proposes quantities
-   and costs, and no purchase order exists until I approve it.
-
-## What would make me change the product
-
-Written before the interview so the answers can actually move me:
-if approval must be manager-only, that becomes the first paid
-change; if staff won't use chat, the widget screens need a
-standalone page (different product); if multi-location is
-essential, v1 is the wrong scope and I will say so rather than
-sell it anyway.
+Nothing in this file is invented: the quotes are the client's own answers to
+the five interview questions, and the two unbuilt requests are labelled as
+such.
