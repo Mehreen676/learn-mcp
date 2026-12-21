@@ -374,22 +374,14 @@ npm run deploy             # wrangler deploy — once the setup values above are
 
 ## What I learned / What confused me
 
-<!-- DRAFT reflection lines — rewrite in your own words before tagging. -->
-- What I learned (DRAFT): normalization is not tidiness for its own
-  sake — every anomaly in the flat table (two cities, two prices,
-  totals that drift) came from storing one fact in many places, and
-  each normal form is just the rule that removes one class of that
-  duplication; the one deliberate exception, the price at the time of
-  sale, taught me when a copy is a feature, not a bug.
-- What was hard and how I got past it (DRAFT): trusting SQL I could
-  not eyeball — the fix was testing the real migrations and the real
-  query code against a real Postgres engine (PGlite) in the test run,
-  with expected totals computed from the seed, instead of mocking the
-  database and only testing that a mock was called.
-- What I will learn next on my own (DRAFT): how row-level security
-  (step 6) moves the org scoping from my WHERE clauses into the
-  database itself, and when a query is slow enough to deserve an
-  index — and how to prove it with EXPLAIN instead of guessing.
+- What I learned: Mujhe ye samajh aya ke data hamesha ke liye save
+  rehta hai, band karne ke baad bhi khatam nahi hota. Aur har company
+  ka data alag alag rakha ja sakta hai taake mix na ho.
+- What was hard: Mujhe sab se mushkil database banana laga tha, kyun ke
+  pehli baar tha, samajh nahi aa raha tha table kaise banti hai. Data
+  dalna aur orders dekhna uske baad easy lagne laga tha.
+- What I will do better next time: Agli dafa pehle test data dalungi,
+  taky jb real data add krun wo sahi company men jay.
 
 **Update — 9 Dec 2026:** This step is committed and tagged
 `step-05-done`. Client tests are complete in **both** clients —
