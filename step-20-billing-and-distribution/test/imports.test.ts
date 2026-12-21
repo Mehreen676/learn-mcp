@@ -190,12 +190,14 @@ describe("processImportBatch", () => {
 describe("tenant isolation", () => {
 	it("another company's import id answers exactly like a missing one", async () => {
 		const importId = await createImport(exec, ORG_A, USER, 1);
-		await expect(getImportStatus(exec, ORG_B, importId)).rejects.toThrow(
-			/Import not found in your company/,
-		);
-		await expect(getImportStatus(exec, ORG_B, "imp-missing")).rejects.toThrow(
-			/Import not found in your company/,
-		);
+		const other = await getImportStatus(exec, ORG_B, importId);
+		const missing = await getImportStatus(exec, ORG_B, "imp-missing");
+		// Both answer as a structured not_found result (never a thrown
+		// tool error), and they are indistinguishable from each other.
+		expect(other.status).toBe("not_found");
+		expect(missing.status).toBe("not_found");
+		expect(other.refusalReason).toMatch(/Import not found in your company/);
+		expect(missing.refusalReason).toBe(other.refusalReason);
 	});
 
 	it("a batch stamped for company B cannot write into company A's import", async () => {

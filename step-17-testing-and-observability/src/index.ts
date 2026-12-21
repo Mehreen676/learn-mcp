@@ -775,7 +775,7 @@ const GetImportStatusInput = z.object({
 const GetImportStatusOutput = z.object({
 	companyId: z.string(),
 	importId: z.string(),
-	status: z.enum(["running", "finished", "refused"]),
+	status: z.enum(["running", "finished", "refused", "not_found"]),
 	totalRows: z.number(),
 	rowsDone: z.number(),
 	rowsFailed: z.number(),
@@ -2099,7 +2099,7 @@ function createServer(identity: Identity): McpServer {
 		{
 			title: "Check a bulk import's status",
 			description:
-				"Report a bulk import's progress for your company: status (running, finished or refused), rows done, rows failed with reasons, and rows still pending. " +
+				"Report a bulk import's progress for your company: status (running, finished, refused or not_found), rows done, rows failed with reasons, and rows still pending. " +
 				"Use the import id returned by bulk_import_orders. Read-only. An import id from another company answers exactly like a missing one.",
 			inputSchema: GetImportStatusInput,
 			outputSchema: GetImportStatusOutput,

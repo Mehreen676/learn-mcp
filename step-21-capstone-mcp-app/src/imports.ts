@@ -183,7 +183,7 @@ export async function createImport(
 
 export interface ImportStatus {
 	importId: string;
-	status: "running" | "finished" | "refused";
+	status: "running" | "finished" | "refused" | "not_found";
 	totalRows: number;
 	rowsDone: number;
 	rowsFailed: number;
@@ -213,9 +213,22 @@ export async function getImportStatus(
 			[orgId, importId],
 		);
 		if (imports.length === 0) {
-			throw new ToolDataError(
-				"Import not found in your company. Check the import id from bulk_import_orders and try again.",
-			);
+			// A missing (or another company's) import id is a normal,
+			// expected answer, not a tool failure: return it as a
+			// structured not_found result so clients do not show a
+			// "failed" label for a correct answer.
+			return {
+				importId,
+				status: "not_found" as const,
+				totalRows: 0,
+				rowsDone: 0,
+				rowsFailed: 0,
+				rowsPending: 0,
+				refusalReason:
+					"Import not found in your company. Check the import id from bulk_import_orders and try again.",
+				failures: [],
+				failuresTruncated: false,
+			};
 		}
 		const counts = await tx.query<{ status: string; n: number }>(
 			"SELECT status, COUNT(*)::int AS n FROM import_rows WHERE org_id = $1 AND import_id = $2 GROUP BY status",
