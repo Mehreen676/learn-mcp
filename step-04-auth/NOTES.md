@@ -303,25 +303,12 @@ npm run deploy             # wrangler deploy — once the setup values above are
 
 ## What I learned / What confused me
 
-<!-- DRAFT reflection lines — rewrite in your own words before tagging. -->
-- What I learned (DRAFT): a shared API key can never answer "who is
-  calling?", but a verified OAuth token can — and once the token
-  carries the user and their company, per-user data isolation becomes
-  a key-prefix decision (`org:…:user:…:note:…`) instead of a hope, and
-  the role still has to be re-checked in the database on every call
-  because tokens outlive demotions.
-- What was hard and how I got past it (DRAFT): making the tests prove
-  auth without a browser — the suite seeds D1 directly and signs
-  tokens with a key it puts in the `jwks` table, so the tokens go
-  through the same verification as real ones; the subtle part was
-  that `requireMcpAuth` also demands the `azp` claim, which only
-  showed up as a plain "invalid access token" until I read the
-  verifier's options.
-- What I will learn next on my own (DRAFT): how the organization
-  plugin's invitations work for adding a second person to a company,
-  and what the `@better-auth/sso` plugin would need from a client
-  company (an OIDC or SAML provider) so its staff can sign in with
-  their company account instead of a new password.
+- What I learned: Step 4 me mujhe samajh aya ke login lagne se har
+  company ka data alag aur safe rehta hai.
+- What was hard: Sab se mushkil mujhe defence recording lagi, kyun ke
+  ek saath bolna aur screen par dikhana dono sambhalna mushkil ho raha tha.
+- What I will do better next time: Agli dafa connector lagane se pehle
+  URL dobara check karungi.
 
 **Update — 9 Dec 2026:** This step is committed and tagged
 `step-04-done`. Client tests are complete in **both** clients — Claude
