@@ -89,13 +89,9 @@ jagah saaf structured jawab; `submit_draft` / report tools ki
 descriptions saaf. Tests **201/201**. Worker secrets confirm karke
 redeploy kiya.
 
-## Reflection (DRAFT — apne alfaaz me badalna hai)
+## Reflection
 
-- DRAFT: Maine seekha ke generative UI ka matlab model se HTML
-  likhwana nahi — approved hisson se screen compose karwana hai,
-  taake data aur safety server ke paas rahe.
-- DRAFT: Mushkil hissa intent ko sahi screen se jorna tha;
-  DASHBOARD.md ka map bana kar har intent ko ek tool aur blocks
-  se bandh diya.
-- DRAFT: Agla seekhna hai ke fixed UI kahan behtar hai — jahan
-  har dafa bilkul wahi screen chahiye, wahan menu hi sahi hai.
+- What was hard: sahi numbers screen par lana mushkil laga tha.
+- What I learned: numbers server se ane chahiye.
+- What I will do next time: pehle numbers sahi check karungi.
+- Step 19 me mujhe ye samajh aya ke numbers server se ane chahiye, hath se nahi likhne chahiye. Shuru me sahi numbers screen par lana mushkil laga tha lekin ab samajh aa gaya hai.
