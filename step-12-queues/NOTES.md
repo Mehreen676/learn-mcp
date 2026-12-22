@@ -164,6 +164,7 @@ likhi hi nahi jateen.
 
 ## Reflection
 
-- _DRAFT — what I learned: (likhna hai apne alfaaz mein)_
-- _DRAFT — what was hard and how I got past it: (likhna hai apne alfaaz mein)_
-- _DRAFT — what I will learn next on my own: (likhna hai apne alfaaz mein)_
+- What was hard: do queues banana aur lagana sab se mushkil laga.
+- What I learned: bara kaam background me ho sakta hai.
+- What I will do next time: pehle chota import test karungi.
+- Step 12 me mujhe ye samajh aya ke bara kaam background me ho sakta hai, do queues se fail wala kaam alag ho jata hai. Shuru me queues lagana mushkil laga tha lekin ab samajh aa gaya hai.
