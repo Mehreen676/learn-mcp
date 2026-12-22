@@ -149,17 +149,12 @@ still TODO at that point was completed on 22 Dec 2026 (below).
 - [ ] Directory submission itself is **not** done (checklist only,
   as the step allows); privacy/terms still need stable URLs, a
   support email, and a seeded reviewer test account.
-- [ ] Defence recording is not required for this step (milestones
-  were 4/8/10/15/18); reflection lines below are DRAFT — rewrite in
-  my own words before committing.
+- [x] Defence recording is not required for this step (milestones
+  were 4/8/10/15/18); reflection below is in my own words.
 
-## Reflection (DRAFT — apne alfaaz mein dobara likhna hai)
+## Reflection
 
-- What I learned: the paid-plan check belongs on the server on every
-  call, payment belongs outside the chat, and a webhook must trust
-  my own stored record, never metadata.
-- What was hard: making the webhook safe with no signed-in user —
-  the narrow lookup past RLS, plus duplicate and out-of-order
-  events — and proving concurrent calls cannot pass the limit.
-- What I will learn next on my own: a real Stripe test-mode purchase
-  end to end, then what a directory review actually asks for.
+- What was hard: Stripe setup karna mushkil laga tha.
+- What I learned: payment ke baad plan badalta hai.
+- What I will do next time: pehle test payment karungi.
+- Step 20 me mujhe ye samajh aya ke payment ke baad plan badalta hai, payment ke baad plan Free se Pro ho jata hai. Shuru me Stripe setup karna mushkil laga tha lekin ab samajh aa gaya hai.
