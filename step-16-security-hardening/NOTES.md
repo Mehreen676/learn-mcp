@@ -122,10 +122,9 @@ https://learn-mcp-step-16.mehreen6766.workers.dev/mcp
 webhook-signing (2) aur audit-recovery (1) tests add hue hain —
 agle run par count 195 expected hai, abhi claim nahi kiya.
 
-## Reflection (DRAFT — apne alfaz me badalna hai)
+## Reflection
 
-- DRAFT: Maine seekha ke security ek feature nahi, har layer par
-  do independent guards ka naam hai.
-- DRAFT: Mushkil token audience aur sealed confirmation ko samajhna
-  tha; bind function me kya dalna hai, wahi asal faisla hai.
-- DRAFT: Agla khud seekhna hai webhook signing (Standard Webhooks).
+- What was hard: secrets ko mehfooz rakhna sab se mushkil laga.
+- What I learned: secret kabhi chat ya GitHub par nahi jana chahiye.
+- What I will do next time: pehle secret check karungi ke GitHub par na jaye.
+- Step 16 me mujhe ye samajh aya ke secret kabhi chat ya GitHub par nahi jana chahiye, secrets ko hamesha mehfooz rakhna hai. Shuru me secrets ko mehfooz rakhna mushkil laga tha lekin ab samajh aa gaya hai.
