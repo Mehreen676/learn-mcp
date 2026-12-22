@@ -290,13 +290,13 @@ describe("step 10 MCP server (OAuth + Neon sales tools + semantic search)", () =
 		expect(serverDoc.registration_endpoint).toContain("/oauth2/register");
 	});
 
-	it("lists the sixteen tools for an authenticated user", async () => {
+	it("lists the seventeen tools for an authenticated user", async () => {
 		const response = await rpc("tools/list", undefined, adminToken);
 		const names = (response.result?.tools ?? []).map((tool) => tool.name);
 		expect(names).toEqual(
-			expect.arrayContaining(["describe_schema", "answer_business_question", "compare_designs", "list_orders", "get_sales_summary", "create_order", "list_company_members", "list_my_companies", "get_company_settings", "update_company_settings", "invite_member", "remove_member", "search_sales_policy", "find_products", "add_policy_document", "update_company_playbook"]),
+			expect.arrayContaining(["get_monthly_sales_review_guide", "describe_schema", "answer_business_question", "compare_designs", "list_orders", "get_sales_summary", "create_order", "list_company_members", "list_my_companies", "get_company_settings", "update_company_settings", "invite_member", "remove_member", "search_sales_policy", "find_products", "add_policy_document", "update_company_playbook"]),
 		);
-		expect(names).toHaveLength(16);
+		expect(names).toHaveLength(17);
 		// The step 02–04 KV notes tools are gone in this step.
 		expect(names).not.toContain("create_note");
 	});
@@ -445,6 +445,31 @@ describe("step 10 Skills over MCP", () => {
 		expect(uris).toContain(SHARED_URI);
 		expect(uris).toContain(ownPlaybook(ORG_A));
 		expect(uris).not.toContain(ownPlaybook(ORG_B));
+	});
+
+	it("the fallback guide tool returns the shared guide and only the caller's playbook", async () => {
+		for (const [token, org, other] of [
+			[adminToken, ORG_A, ORG_B],
+			[otherToken, ORG_B, ORG_A],
+		] as const) {
+			const result = await callTool("get_monthly_sales_review_guide", {}, token);
+			expect(result.isError).not.toBe(true);
+			const structured = result.structuredContent as unknown as {
+				companyId: string;
+				guideUri: string;
+				guide: string;
+				playbookUri: string;
+				playbook: string;
+			};
+			expect(structured.companyId).toBe(org);
+			expect(structured.guideUri).toBe(SHARED_URI);
+			expect(structured.guide).toContain("Monthly Sales Review");
+			expect(structured.guide).toContain("get_sales_summary");
+			expect(structured.playbookUri).toBe(ownPlaybook(org));
+			expect(structured.playbook).toContain(org);
+			expect(structured.playbook).not.toContain(other);
+			expect(resultText(result)).toContain("Monthly sales review guide loaded");
+		}
 	});
 
 	it("a member calling update_company_playbook gets the same 403-style error", async () => {

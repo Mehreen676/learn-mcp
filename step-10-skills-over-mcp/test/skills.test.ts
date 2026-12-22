@@ -229,6 +229,20 @@ describe("per-company playbooks", () => {
 		expect(text).toContain("> Product terms:");
 		expect(text).toContain("> Sign-off steps:");
 	});
+
+	it("the fallback reader returns the exact shared guide and only the caller's playbook", async () => {
+		const fallbackA = await sourceFor(ctxA).readMonthlySalesReviewFallback();
+		expect(fallbackA.guideUri).toBe(SHARED_SKILL_URI);
+		expect(fallbackA.guide).toBe(MONTHLY_SALES_REVIEW_SKILL_MD);
+		expect(fallbackA.playbookUri).toBe(playbookSkillUri(ORG_A));
+		expect(fallbackA.playbook).toContain("750000");
+		expect(fallbackA.playbook).not.toContain("300000");
+
+		const fallbackB = await sourceFor(ctxB).readMonthlySalesReviewFallback();
+		expect(fallbackB.playbookUri).toBe(playbookSkillUri(ORG_B));
+		expect(fallbackB.playbook).toContain("300000");
+		expect(fallbackB.playbook).not.toContain("750000");
+	});
 });
 
 describe("update_company_playbook's write path", () => {

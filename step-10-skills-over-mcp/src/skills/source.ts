@@ -71,7 +71,25 @@ export interface SkillSourceDeps {
 	loadPlaybook: () => Promise<CompanyPlaybookBundle>;
 }
 
-export function createSkillSource(deps: SkillSourceDeps): SkillSource {
+/**
+ * The same two skills, read through an ordinary MCP tool for clients
+ * whose plan or product surface does not load Skills over MCP yet.
+ * This is a fallback delivery path, not a second copy of the content:
+ * it reads the exact shared guide and the exact caller-only playbook
+ * that skills/list, skills/get and resources/read serve.
+ */
+export interface MonthlySalesReviewFallback {
+	guideUri: string;
+	guide: string;
+	playbookUri: string;
+	playbook: string;
+}
+
+export type TenantSkillSource = SkillSource & {
+	readMonthlySalesReviewFallback: () => Promise<MonthlySalesReviewFallback>;
+};
+
+export function createSkillSource(deps: SkillSourceDeps): TenantSkillSource {
 	const { ctx } = deps;
 	const ownPlaybookUri = playbookSkillUri(ctx.orgId);
 
@@ -133,6 +151,23 @@ export function createSkillSource(deps: SkillSourceDeps): SkillSource {
 			return content === undefined
 				? undefined
 				: { text: content, mimeType: "text/markdown" };
+		},
+		async readMonthlySalesReviewFallback() {
+			const [guide, playbook] = await Promise.all([
+				contentFor(SHARED_SKILL_URI),
+				contentFor(ownPlaybookUri),
+			]);
+			if (guide === undefined || playbook === undefined) {
+				// Both URIs are constructed by this source for this caller,
+				// so this is an internal invariant, not a user-facing state.
+				throw new Error("The monthly sales review guide could not be loaded.");
+			}
+			return {
+				guideUri: SHARED_SKILL_URI,
+				guide,
+				playbookUri: ownPlaybookUri,
+				playbook,
+			};
 		},
 		async listResources() {
 			// What resources/list shows for skills: the two SKILL.md
