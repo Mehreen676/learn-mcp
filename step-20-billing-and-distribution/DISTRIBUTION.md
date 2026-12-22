@@ -33,8 +33,8 @@ Based on Anthropic's directory submission + review-criteria docs
 - [x] Destructive actions confirm first (sealed two-call confirmation)
 - [x] Billing enforced on the server; checkout outside the chat;
       no card details in any tool, form or widget
-- [x] Privacy policy draft (below) — TODO: publish at a stable URL
-- [x] Terms draft (below) — TODO: publish at a stable URL
+- [x] Privacy policy published at a stable URL: https://github.com/Mehreen676/learn-mcp/blob/main/step-20-billing-and-distribution/PRIVACY.md
+- [x] Terms published at a stable URL: https://github.com/Mehreen676/learn-mcp/blob/main/step-20-billing-and-distribution/TERMS.md
 - [ ] Test account for reviewers (plan below) — TODO: create + seed
 - [ ] Screenshots (list below) — TODO: capture from the live server
 - [ ] Support contact email + documentation URL — TODO: decide
@@ -65,7 +65,7 @@ Based on OpenAI's plugin submission guide and plugin guidelines
       time whether to hide the tool entirely in the listing build.
 - [ ] Test account for reviewers (same plan as below)
 - [ ] Screenshots in ChatGPT (list below)
-- [ ] Privacy policy + terms at stable URLs (same drafts below)
+- [x] Privacy policy + terms at stable URLs (PRIVACY.md / TERMS.md in this folder)
 
 ## Stripe status (honest status, 22 Dec 2026)
 
@@ -211,7 +211,7 @@ For each directory (Claude and ChatGPT), full-frame, nothing private:
    account that can legally serve a Pakistan-based business (Stripe
    via a supported-country entity, or a merchant-of-record / local
    gateway).
-3. Privacy/terms published at stable URLs + support email.
+3. ~~Privacy/terms published at stable URLs~~ — done 23 Dec 2026 (PRIVACY.md / TERMS.md). Support email still to be decided before submission.
 4. Reviewer test account created and seeded.
 5. Screenshots captured in Claude and ChatGPT.
 6. Re-check both directories' current criteria at submission time —
