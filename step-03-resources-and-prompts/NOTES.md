@@ -293,18 +293,7 @@ verified in Claude and the MCP Inspector rather than in ChatGPT.
 
 ## What I learned / What confused me
 
-<!-- DRAFT reflection lines — rewrite in your own words before tagging. -->
-- What I learned (DRAFT): the three primitives are one feature seen by
-  three different choosers — the model picks tools, the user or app
-  picks resources, and the user picks prompts — so the design question
-  is never "tool or nothing" but "who should decide this, and when".
-- What was hard and how I got past it (DRAFT): the list-changed
-  notification only reaching clients on the same handler confused me
-  until I watched it arrive with the two-curl experiment and saw the
-  modern envelope the listen stream needs; then the in-memory bus
-  inside one Worker isolate made the limit obvious — and harmless,
-  because KV stays the source of truth.
-- What I will learn next on my own (DRAFT): how step 10 serves skills
-  over MCP (`skill://` resources) and trying the same summary as a
-  skill, to feel the difference between a prompt the user picks and a
-  skill the model loads when it needs it.
+- What was hard: tool, resource aur prompt ka farq samajhna mushkil laga tha.
+- What I learned: tool model chunta hai, resource user chunta hai.
+- What I will do next time: pehle teeno ka farq test karungi.
+- Step 3 me mujhe ye samajh aya ke tool, resource aur prompt teenon ka kaam alag alag hai. Shuru me inka farq samajhna mushkil laga tha lekin ab samajh aa gaya hai.
