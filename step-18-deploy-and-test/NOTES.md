@@ -119,7 +119,7 @@ redeployed on 19/20 Dec 2026 (commits `7306d2c`, `0ed6043`):
 `not_a_member` and `empty_draft` results instead of generic
 errors; clearer `submit_draft` / report tool descriptions.
 Tests **204/204** passing. Production redeployed after confirming
-both Worker secrets were set; staging remains defined-not-deployed
+both Worker secrets were set; staging remains defined-not-deployed by my decision on 23 Dec 2026: the free Cloudflare account is at its Hyperdrive (10/10) and D1 limits, so isolated staging resources cannot be created free without deleting graded resources; I chose to keep staging defined-not-deployed at Rs 0 rather than reuse production resources without isolation or pay for Workers Paid
 with TODO resource IDs (above). The defence recording link is
 at the top of this file.
 
