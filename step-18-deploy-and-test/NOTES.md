@@ -123,10 +123,9 @@ both Worker secrets were set; staging remains defined-not-deployed
 with TODO resource IDs (above). The defence recording link is
 at the top of this file.
 
-## Reflection (DRAFT — apne alfaz me badalna hai)
+## Reflection
 
-- DRAFT: Maine seekha ke deploy karna kaam ka aadha hissa hai;
-  staging, rollback aur logs dusra aadha hai.
-- DRAFT: Mushkil environments ke resources alag rakhna tha taake
-  staging ka data production ko na chhooe.
-- DRAFT: Agla khud seekhna hai gradual rollout aur custom domain.
+- What was hard: staging ka masla sab se mushkil laga, free limit full thi.
+- What I learned: jo na ho sake wo sach likhna chahiye.
+- What I will do next time: pehle free limit check karungi.
+- Step 18 me mujhe ye samajh aya ke jo na ho sake wo sach likhna chahiye, staging na ban saka to usko sach likha. Shuru me staging ka masla mushkil laga tha lekin ab samajh aa gaya hai.
