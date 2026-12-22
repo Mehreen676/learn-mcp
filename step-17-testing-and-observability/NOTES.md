@@ -31,7 +31,8 @@ proof and visibility layer:
   `evals/RESULTS.md`); the manual claude.ai pass is recorded in
   the same file (see Update — 19 Dec 2026 below), plus the
   tool-overlap review. ChatGPT and Claude Desktop manual passes
-  are still TODO. The runner exits non-zero on missing credentials, API
+  are done too (30/30 each after fixes; see below). The runner
+  exits non-zero on missing credentials, API
   errors, or a below-threshold pass — it never silently succeeds.
 - **Observability**: one structured JSON log line per tool call
   (tool, org, user, duration, result — never arguments/secrets),
@@ -86,8 +87,8 @@ se boundary cross kare to CI wahin rok deta hai.
 - Secrets: `BETTER_AUTH_SECRET`, `CONFIRMATION_SECRET`.
 - CI workflow is at repo root `.github/workflows/step-17-ci.yml`
   (push this commit so GitHub runs it; screenshot the green run).
-- Manual eval pass: claude.ai done (19 Dec 2026, below);
-  ChatGPT + Claude Desktop still TODO.
+- Manual eval pass: claude.ai, ChatGPT and Claude Desktop all
+  done, 30/30 each after fixes (see below).
 
 ## Update — 12 Dec 2026
 
