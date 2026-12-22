@@ -219,9 +219,13 @@ nahi rukta.
 
 ## Reflection
 
-- _DRAFT — what I learned: (likhna hai apne alfaaz mein)_
-- _DRAFT — what was hard and how I got past it: (likhna hai apne alfaaz mein)_
-- _DRAFT — what I will learn next on my own: (likhna hai apne alfaaz mein)_
+- What I learned: Step 9 me mujhe ye samajh aya ke server chat ke
+  andar hi table, chart aur form dikha sakta hai.
+- What was hard: Mujhe sab se mushkil chat ke andar table, chart aur
+  form banana laga tha. Shuru me mushkil laga tha lekin ab samajh aa
+  gaya hai.
+- What I will do better next time: Agli dafa pehle table, chart aur
+  form teeno test karungi.
 
 **Update — 10 Dec 2026:** This step is committed and tagged
 `step-09-done`. Client tests are complete in **both** clients —
