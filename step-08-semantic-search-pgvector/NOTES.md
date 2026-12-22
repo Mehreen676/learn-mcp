@@ -266,9 +266,13 @@ hai.
 
 ## Reflection
 
-- _DRAFT — what I learned: (likhna hai apne alfaaz mein)_
-- _DRAFT — what was hard and how I got past it: (likhna hai apne alfaaz mein)_
-- _DRAFT — what I will learn next on my own: (likhna hai apne alfaaz mein)_
+- What I learned: Step 8 me mujhe ye samajh aya ke jawab lafz se
+  nahi meaning se milta hai, aur jawab na mile to ghalat jawab nahi
+  dena chahiye.
+- What was hard: Mujhe sab se mushkil defence recording karna laga
+  tha. Recording me mushkil lagi thi lekin ab samajh aa gaya hai.
+- What I will do better next time: Agli dafa pehle kuch sawal test
+  karungi ke sahi policy milti hai ya nahi.
 
 **Update — 10 Dec 2026:** This step is committed and tagged
 `step-08-done`. Client tests are complete in **both** clients —
