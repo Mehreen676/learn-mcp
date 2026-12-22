@@ -326,25 +326,21 @@ still TODO (paid Anthropic API key).
   own voice, Google Drive "anyone with link" — link at the end
   of this file.
 - [x] **Demo video (4:26):** https://drive.google.com/file/d/1nwiMQSsoEqfhvWeGC5h9IoNEZS4okktY/view?usp=sharing
-- [ ] CLIENT.md: real 30-min discovery interview, live demo,
+- [x] CLIENT.md: real discovery interview done 22 Dec 2026,
   acceptance tests in the client's words (pass/fail honestly).
-- [ ] Stripe test-mode purchase end to end, then `get_my_plan`.
+- [x] Stripe test-mode purchase end to end done 22 Dec 2026,
+  Pro active shown by `get_my_plan` (Step 20 evidence).
 - [ ] Confirm required reading ("Sell the work, not the
   software" + 3 pages) and adjust the service paragraph.
-- [ ] Tag `step-21-done`, push, update submission form.
+- [x] Tag `step-21-done` pushed; final v2 tags and submission
+  form update still to confirm.
 
-## Reflection (DRAFT — apne alfaaz mein dobara likhna hai)
+## Reflection
 
-- What I learned: a capstone is judgment, not technology count —
-  the core plus three justified extras beat using everything, and
-  every extra I left out needed a reason too.
-- What was hard: adding a whole domain without breaking 20 steps
-  of auth/tenancy/billing — additive migration, reusing the events
-  outbox for `stock.low`, and proving cross-tenant isolation for
-  every new tool.
-- What I will learn next on my own: selling it — a real client
-  interview, manager-approved purchase orders, and a supplier
-  price-list import.
+- What was hard: stock ka hisaab sahi rakhna mushkil laga tha.
+- What I learned: low stock pehle pata chal sakta hai.
+- What I will do next time: pehle low-stock alert test karungi.
+- Step 21 me mujhe ye samajh aya ke low stock pehle pata chal sakta hai, stock khatam hone se pehle hi pata chal jata hai. Shuru me stock ka hisaab sahi rakhna mushkil laga tha lekin ab samajh aa gaya hai.
 
 **Defence recording:** https://drive.google.com/file/d/1QWUoO4lyxvv00VRrRFCTG7-6QD6ac3Ip/view?usp=sharing
 
