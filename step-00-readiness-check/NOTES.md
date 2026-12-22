@@ -13,11 +13,11 @@
 
 ## 💻 Environment (my own laptop, Windows)
 
-![Node.js](https://img.shields.io/badge/Node.js-v24.19.0-339933?style=flat-square&logo=node.js&logoColor=white) ![npm](https://img.shields.io/badge/npm-12.0.2-CB3837?style=flat-square&logo=npm&logoColor=white) ![Git](https://img.shields.io/badge/Git-2.56.1-F05032?style=flat-square&logo=git&logoColor=white) ![Wrangler](https://img.shields.io/badge/Wrangler-4.170.0-F6821F?style=flat-square&logo=cloudflare&logoColor=white) ![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?style=flat-square&logo=typescript&logoColor=white) ![Cloudflare](https://img.shields.io/badge/Cloudflare_Workers-F38020?style=flat-square&logo=cloudflare&logoColor=white)
+![Node.js](https://img.shields.io/badge/Node.js-v26.14.0-339933?style=flat-square&logo=node.js&logoColor=white) ![npm](https://img.shields.io/badge/npm-12.0.2-CB3837?style=flat-square&logo=npm&logoColor=white) ![Git](https://img.shields.io/badge/Git-2.56.1-F05032?style=flat-square&logo=git&logoColor=white) ![Wrangler](https://img.shields.io/badge/Wrangler-4.170.0-F6821F?style=flat-square&logo=cloudflare&logoColor=white) ![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?style=flat-square&logo=typescript&logoColor=white) ![Cloudflare](https://img.shields.io/badge/Cloudflare_Workers-F38020?style=flat-square&logo=cloudflare&logoColor=white)
 
 | Tool | Installed Version | Status |
 |---|---|---|
-| Node.js | v24.19.0 | Works, but below the 24.22.1 minimum the MCP Inspector needs — updating to the latest Node 24 LTS before the Step 01 Inspector test |
+| Node.js | v26.14.0 | Verified on my laptop 23 Dec 2026 (`node -v`); above the 24.22.1 minimum the MCP Inspector needs |
 | npm | 12.0.2 | 🟢 Passed |
 | Git | 2.56.1.windows.1 | 🟢 Passed |
 | Wrangler | 4.170.0 | 🟢 Passed |
@@ -69,7 +69,7 @@ and `orders.customer_id` is the **foreign key** the JOIN matches on.
   and forth with a chat AI left my notes half-finished and out of date. I fixed it by
   completing every check's test properly, correcting this file, and continuing with one
   coding partner under a clear rule: it builds and explains, I review and push.
-- **What I will learn next on my own:** Updating Node to the latest 24 LTS, then Step 01 —
+- **What I will learn next on my own:** Step 01 —
   my first deployed MCP server with `greet` and `get_time`, tested in the MCP Inspector.
 
 ## 🚀 To finish

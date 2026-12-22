@@ -1,4 +1,4 @@
-**Live MCP URL:** https://learn-mcp-step-21.mehreen6766.workers.dev/mcp — deployed 17 Dec 2026; ChatGPT and Claude tests both PASS 17 Dec 2026 (`chatgpt.png`, `claude.png`).
+**Live MCP URL:** https://learn-mcp-step-21.mehreen6766.workers.dev/mcp — deployed 17 Dec 2026; ChatGPT and Claude tests both PASS 17 Dec 2026 (`chatgpt.png`, `claude.png`; extra intent screens 23 Dec 2026: `claude-stock.png`, `claude-purchase-orders.png`, `chatgpt-stock.png`, `chatgpt-purchase-orders.png`).
 
 # Step 21 — Capstone: Stockroom Inventory
 
