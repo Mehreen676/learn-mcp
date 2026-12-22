@@ -821,9 +821,9 @@ const GetReportStatusInput = z.object({
 const GetReportStatusOutput = z.object({
 	companyId: z.string(),
 	runId: z.string(),
-	year: z.number(),
+	year: z.number().nullable(),
 	endYear: z.number().nullable(),
-	status: z.enum(["running", "waiting_confirmation", "waiting_approval", "published", "refused", "failed", "cancelled"]),
+	status: z.enum(["running", "waiting_confirmation", "waiting_approval", "published", "refused", "failed", "cancelled", "not_found"]),
 	workflowStatus: z.string().nullable().describe("The Workflow instance's own status, when it can be read."),
 	summary: ReportSummarySchema.nullable(),
 	approvedBy: z.string().nullable(),
@@ -2185,7 +2185,7 @@ function createServer(identity: Identity): McpServer {
 		{
 			title: "Check a sales report's status",
 			description:
-				"Report an EXISTING sales-report run's state for your company: running, waiting_approval, published, refused or failed, " +
+				"Report an EXISTING sales-report run's state for your company: running, waiting_approval, published, refused, failed or not_found, " +
 				"Only for checking a run id you already have — never as a substitute for generating a report the user asked for (that is generate_sales_report). " +
 				"with the computed summary (year totals by month, product and customer) once it exists. Read-only. " +
 				"A run id from another company answers exactly like a missing one.",
@@ -2200,7 +2200,28 @@ function createServer(identity: Identity): McpServer {
 			const result = await withExecutor(identity, (exec) =>
 				getReport(exec, identity.orgId, runId),
 			);
-			if (!result.ok) return toolError(result.message);
+			if (!result.ok) {
+				// Unknown / other-company run id: structured not_found
+				// result (never a thrown error), so clients do not show
+				// a "failed" label for a clean not-found answer.
+				if (result.message.startsWith("Report run not found")) {
+					return {
+						content: [{ type: "text" as const, text: `No sales report run ${runId} exists in your company. Check the run id from start_sales_report and try again.` }],
+						structuredContent: {
+							companyId: identity.orgId,
+							runId,
+							year: null,
+							endYear: null,
+							status: "not_found" as const,
+							workflowStatus: null,
+							summary: null,
+							approvedBy: null,
+							refusalReason: null,
+						},
+					};
+				}
+				return toolError(result.message);
+			}
 			const report = result.value;
 			let workflowStatus: string | null = null;
 			try {

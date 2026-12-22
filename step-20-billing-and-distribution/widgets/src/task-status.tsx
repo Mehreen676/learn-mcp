@@ -24,7 +24,7 @@ interface SummaryRow {
 interface ReportStatusResult {
 	companyId: string;
 	runId: string;
-	year: number;
+	year: number | null;
 	endYear: number | null;
 	status: string;
 	workflowStatus: string | null;
@@ -48,6 +48,7 @@ const STATUS_LABEL: Record<string, string> = {
 	refused: "Refused",
 	failed: "Failed",
 	cancelled: "Cancelled",
+	not_found: "Not found in your company",
 };
 
 function TaskStatus() {
@@ -56,7 +57,7 @@ function TaskStatus() {
 
 	return (
 		<main>
-			<h1>Sales report task{data ? ` — ${data.year}${data.endYear && data.endYear !== data.year ? `-${data.endYear}` : ""}` : ""}</h1>
+			<h1>Sales report task{data?.year ? ` — ${data.year}${data.endYear && data.endYear !== data.year ? `-${data.endYear}` : ""}` : ""}</h1>
 			<p className="sub">Durable report job for your company only.</p>
 			{connectionError && <p className="error">Could not connect to the host: {connectionError}</p>}
 			{error && <p className="error">{error}</p>}
