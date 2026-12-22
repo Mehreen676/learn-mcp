@@ -153,6 +153,7 @@ id bilkul aise hi refuse hota hai jaise wo ho hi na.
 
 ## Reflection
 
-- _DRAFT — what I learned: (likhna hai apne alfaaz mein)_
-- _DRAFT — what was hard and how I got past it: (likhna hai apne alfaaz mein)_
-- _DRAFT — what I will learn next on my own: (likhna hai apne alfaaz mein)_
+- What was hard: task ko cancel ya update karna sab se mushkil laga.
+- What I learned: task ka status kabhi bhi check ho sakta hai.
+- What I will do next time: pehle status sahi dikhna test karungi.
+- Step 14 me mujhe ye samajh aya ke task ka status kabhi bhi check ho sakta hai, task kahan tak pohncha hai ye screen par nazar aata hai. Shuru me task cancel ya update karna mushkil laga tha lekin ab samajh aa gaya hai.
