@@ -380,25 +380,13 @@ npm run deploy             # wrangler deploy — once the setup values above are
 
 ## What I learned / What confused me
 
-<!-- DRAFT reflection lines — rewrite in your own words before tagging. -->
-- What I learned (DRAFT): isolation is a property of the whole
-  path, not one layer — the token, the per-request membership
-  check, the router, the RLS policy, the KV key and the background
-  envelope each carry the company, and a leak only needs one of
-  them to forget it; giving most companies shared tables and only
-  the enterprise company its own database keeps the cost where the
-  money is.
-- What was hard and how I got past it (DRAFT): seeing why a removed
-  member's token would otherwise keep working until it expires, and
-  why "switch company" must be a reconnect rather than a tool — the
-  fix was to resolve one tenant context per request from the token
-  plus a fresh membership lookup, and to make the router the only
-  place a tier becomes a database, then prove both with tests that
-  attack the boundary from every side.
-- What I will learn next on my own (DRAFT): how step 8 adds
-  semantic search (pgvector) under this same tenant context, so a
-  company only ever searches its own documents, and how the tenant
-  envelope gets used for real when queues and workflows arrive.
+- What I learned: Step 7 me mujhe ye samajh aya ke har company ka
+  data alag rehta hai, ek company doosri ka data nahi dekh sakti,
+  shuru me mushkil laga tha lekin ab samajh aa gaya hai.
+- What was hard: Mujhe sab se mushkil do companies ka data alag
+  rakhna laga tha.
+- What I will do better next time: Agli dafa pehle check karungi ke
+  ek company doosri ka data nahi dekh sakti.
 
 **Update — 10 Dec 2026:** This step is committed and tagged
 `step-07-done`. Client tests are complete in **both** clients —
