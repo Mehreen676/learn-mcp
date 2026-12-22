@@ -261,6 +261,7 @@ clients because it lives in the Durable Object, not in the chat.
 
 ## Reflection
 
-- _DRAFT — what I learned: (likhna hai apne alfaaz mein)_
-- _DRAFT — what was hard and how I got past it: (likhna hai apne alfaaz mein)_
-- _DRAFT — what I will learn next on my own: (likhna hai apne alfaaz mein)_
+- What was hard: draft ka Claude aur ChatGPT dono me same dikhna sab se mushkil laga.
+- What I learned: draft server par save rehta hai, chat par nahi.
+- What I will do next time: pehle dono clients me same draft test karungi.
+- Step 11 me mujhe ye samajh aya ke draft chat me nahi, server par save rehta hai, isliye Claude aur ChatGPT dono me same dikhta hai. Shuru me mushkil laga tha lekin ab samajh aa gaya hai.
