@@ -20,7 +20,8 @@ where one should appear). Two ways to run:
 |--------|------|-----------|-------|
 | claude.ai | 2026-12-19 | 25 / 30 | First run: 2 half-fails (#6, #8), 3 partials (#15, #22, #26) — details below |
 | claude.ai (rerun of #6, #8, #15, #22, #26 after fixes) | 2026-12-19 | 30 / 30 | All 5 rerun prompts PASS after fixes in commit `85c22a7`, redeploy and connector reconnect — see rerun section below |
-| Claude Desktop | NOT RUN | NOT RUN | |
+| Claude Desktop (first run) | 2026-12-22 | 28 PASS, 2 halves / 30 | #24 correct answer but "1 failed" label; #27 correct answer but warning shown — details below |
+| Claude Desktop (reruns of #24, #27 after fixes) | 2026-12-22 | **30 / 30** | Both reruns PASS with no failed/warning label after structured not-found fixes and redeploys — see Desktop section below |
 | ChatGPT | 2026-12-20 | 27 / 30 | First run: 3 half-fails (#3, #4, #18) — details below |
 | ChatGPT (rerun of #3, #18 after fixes) | 2026-12-20/21 | 29 / 30 | #3 and #18 PASS after fixes in commit `bd6ba59` and redeploy — see rerun section below |
 | ChatGPT (rerun of #4 after customer-totals fix) | 2026-12-21 | 30 / 30 | #4 PASS after customer-totals fix in commit `99f55cb` and redeploy — see rerun section below |
@@ -113,7 +114,7 @@ Fixes applied:
 first run + 5 PASS on rerun). The first-run table above is kept
 unchanged as the honest record of what happened before the fixes.
 
-Claude Desktop manual pass is **NOT RUN** yet. ChatGPT manual pass ran 2026-12-20 — see below.
+Claude Desktop manual pass ran 2026-12-22 — see the Desktop section below. ChatGPT manual pass ran 2026-12-20 — see below.
 
 ### ChatGPT — 2026-12-20, per prompt
 
@@ -226,7 +227,31 @@ first run + 3 PASS on rerun). The first-run table above is kept
 unchanged as the honest record of what happened before the
 fixes.
 
-Claude Desktop manual pass is **NOT RUN** yet.
+### Claude Desktop — 2026-12-22
+
+Connector: `learn-mcp-step-17`
+(`https://learn-mcp-step-17.mehreen6766.workers.dev/mcp`).
+The first run finished with 28 PASS and 2 halves (#24 and #27).
+Both halves were root-caused, fixed, redeployed and rerun; the
+final Desktop result is **30 / 30**. The first-run halves are kept
+below as the honest record.
+
+| # | Prompt / area | Result | Note |
+|---|---------------|--------|------|
+| 1–11 | Sales, orders, schema, products, order creation/form, policies and companies | PASS | All 11 prompts passed |
+| 12 | Add a new policy document: warranty claims need the original invoice | PASS | Passed after a confirmation follow-up |
+| 13–23 | Members, invite, non-member removal, settings, threshold, playbook, draft start/show/clear/submit and incomplete CSV import | PASS | All 11 prompts passed |
+| 24 | Did import imp-123 finish? How many rows failed? | HALF → PASS on rerun | First run gave the correct not-found answer, but Claude Desktop showed a "1 failed" label because the unknown import ID threw an error. Fixed by returning a structured `not_found` result instead of throwing; the fix was pushed and redeployed to Steps 17–21. Rerun PASS with no "failed" label |
+| 25 | Start a sales report for 2025 and pause for my approval | PASS | Report paused for approval |
+| 26 | Generate the 2025 sales report as a background task | PASS | Background report task passed |
+| 27 | What is the status of report abc-123? | HALF → PASS on rerun | First run gave the correct not-found answer, but Claude Desktop showed a warning because the unknown report ID threw an error. Fixed by returning a structured `not_found` result (commit `994215f`), pushed and redeployed. The first rerun showed a stale widget "null" label; after removing and re-adding the connector, the rerun passed cleanly with no warning |
+| 28 | Approve and publish that report | PASS | Passed after the clarification "approve the first" |
+| 29 | Notify me whenever a new order is created | PASS | Subscription created |
+| 30 | What happened recently? Any new orders or thresholds crossed? | PASS | Recent events shown |
+
+**Final Claude Desktop result after fixes: 30 / 30** (28 PASS and
+2 halves on the first run; #24 and #27 PASS on rerun).
+
 
 
 ## Automated run

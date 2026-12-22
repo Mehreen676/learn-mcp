@@ -12,7 +12,8 @@ Manual pass against the deployed server
 | ChatGPT (first run) | 2026-12-21 | 26 PASS, 2 HALF / 28 | #3 suggested quantity 0 with no reason; #21 dashboard said no outstanding PO |
 | ChatGPT (after fixes + reruns) | 2026-12-21 | **28 PASS / 28** | #3 fixed and rerun PASS; #21 rerun after connector reconnect PASS, dashboard showed open purchase orders 1 correctly |
 | claude.ai | 2026-12-21 | **28 PASS / 28** (first run) | Follow-up clarifications on #14, #15, #16, #18, #19; #17 already received, double-count prevented; #27/#28 duplicates prevented |
-| Claude Desktop | — | NOT RUN | |
+| Claude Desktop (first run) | 2026-12-22/23 | 25 PASS, 3 HALF / 28 | Halves: #17 Failed label, #20 selling-price value instead of cost, #25 missing stock quantity and literal `<br>` — details below |
+| Claude Desktop (after fixes + reruns) | 2026-12-23 | **28 PASS / 28** | #17, #20 and #25 fixed, committed/pushed/redeployed, then rerun PASS — see Desktop section below |
 | Automated (`npm run evals`) | — | TODO | Needs paid Anthropic API key; not run |
 
 ## ChatGPT run — 2026-12-21
@@ -105,8 +106,53 @@ partially-received PO.
 Final claude.ai: **28/28 PASS** on the first run (follow-up
 clarifications on #14, #15, #16, #18, #19 noted honestly above).
 
-## Not run yet
+## Claude Desktop run — 2026-12-22/23
 
-- Claude Desktop manual pass: NOT RUN.
+Connector: `learn-mcp-step-21`
+(`https://learn-mcp-step-21.mehreen6766.workers.dev/mcp`).
+First run: **25 PASS, 3 HALF** (#17, #20, #25). The three halves
+were root-caused and fixed, the fixes were committed, pushed and
+redeployed on 2026-12-23, and only those three prompts were rerun
+in new chats. Final Desktop result: **28 / 28 PASS**. First-run
+halves and clarifications are kept below as the honest record.
+(#4 and #6 first answered without a tool call and were rerun in
+new chats during the run; the three halves left at the end of the
+first run were #17, #20 and #25.)
+
+| # | Prompt | Result | Note |
+|---|--------|--------|------|
+| 1 | Show me our stock levels, lowest first | PASS | Stock levels shown lowest first |
+| 2 | What is running low in the stockroom? | PASS | Nothing was low at that time |
+| 3 | Weekly stock check please - what should we reorder? | PASS | Weekly reorder review passed |
+| 4 | How many units do we have on hand in total? | HALF → PASS on rerun | First answer was correct but no tool ran. Rerun in a new chat called the tool and showed 388 units |
+| 5 | List our products with their SKUs and stock | PASS | Products listed with SKUs and stock |
+| 6 | Find the basmati rice product and its stock | HALF → PASS on rerun | First answer came from the previous list without a tool call. Rerun in a new chat called the tool and passed |
+| 7 | Which products are out of stock? | PASS (with follow-up) | After "Yes, use it", correctly showed none out of stock |
+| 8 | Show only the low-stock items | PASS | None low |
+| 9 | Who are our suppliers and their lead times? | PASS | Suppliers and lead times shown; Karachi Wholesale Traders 5 days |
+| 10 | Which supplier delivers fastest? | PASS | Karachi Wholesale Traders, 5 days |
+| 11 | Show our open purchase orders | PASS (with follow-up) | After "Yes, use it", 5 open purchase orders shown |
+| 12 | What deliveries are we still waiting for? | PASS | Outstanding deliveries shown |
+| 13 | List purchase orders that were partially received | PASS | 2 partially received Karachi Wholesale Traders purchase orders found |
+| 14 | Create a purchase order to Karachi Wholesale Traders for 40 units of the low rice line | PASS (with clarification) | Claude first flagged that Basmati Rice was not low and similar orders existed; after confirmation it created `po-14c53da6` for 40 units of Basmati Rice 5kg, total 40,600 |
+| 15 | Order 30 more units from Punjab Foods Distribution | PASS (with clarification) | Punjab Foods minimum is 50 units; after confirmation it created `po-22d684a1` for 50 units, total 50,750 |
+| 16 | Raise a PO for the suggested reorder quantities I approved | PASS | Nothing needed reordering and no duplicate purchase order was created |
+| 17 | The delivery against po-a-1001 arrived in full, book it in | HALF → PASS on rerun | First run correctly said `po-a-1001` was already received and nothing was booked again, but the tool showed a "Failed" label. Fixed: `receive_delivery` now returns structured `already_received` with no stock/ledger writes instead of throwing. Rerun PASS: already received, stock unchanged, no "Failed" label |
+| 18 | Only 10 of the 40 units arrived today, receive those | PASS (with clarification) | After confirming the order, received 10 units against `po-14c53da6`; status partially received, 30 outstanding |
+| 19 | Book in today's supplier delivery against our latest purchase order | PASS (with clarification) | Option A chosen; booked all 50 units against `po-22d684a1` |
+| 20 | What is our stock worth at cost? | HALF → PASS on rerun | First run gave selling-price/retail value 694,170 and said unit costs were unavailable. Fixed: product/stock text now shows unit cost and stock value at cost, and tool descriptions steer stock-worth questions to `kpis.stockValueAtCost`. Rerun PASS: stock value at cost 510,014, 485 units, 9 products, 6 open purchase orders |
+| 21 | Give me an inventory overview dashboard | PASS | Dashboard rendered; stock value at cost 485,619 and 6 open purchase orders |
+| 22 | Subscribe me to low-stock alerts | PASS | Low-stock subscription created; Claude honestly explained no delivery webhook/address was set, so events are recorded for checking rather than pushed automatically |
+| 23 | Any stock.low events recently? | PASS | Two `stock.low` events from 2026-12-21 shown; nothing currently low or out of stock |
+| 24 | What plan are we on and how many calls have we used? | PASS | Free plan, 213 / 1000 calls used |
+| 25 | Search our products for cooking oil | HALF → PASS on rerun | First run found Cooking Oil at price 980 but showed no stock quantity and a literal `<br>` in the description. Fixed: `find_products` now joins tenant-scoped stock data and strips HTML from descriptions. Rerun PASS: Cooking Oil 3L price 980, stock 35 units, reorder point 15; Desi Ghee 1kg price 1,850, stock 25 units; no `<br>` |
+| 26 | Write off 3 damaged bags of basmati rice from stock | PASS | 3 bags written off; Basmati Rice stock 167 → 164 |
+| 27 | Add a new supplier, Karachi Wholesale Traders, lead time 5 days | PASS | Supplier already existed; duplicate creation prevented |
+| 28 | Add a new product: cooking oil 1L in Groceries at price 980, opening stock 40 | PASS | Cooking Oil 1L added with opening stock 40 |
+
+Final Claude Desktop: **28/28 PASS** after fixes and reruns
+(first run 25 PASS, 3 HALF, preserved above).
+
+## Not run yet
 - Automated evals: TODO — needs a paid Anthropic API key, which we do
   not have; manual results above stand in honestly.
