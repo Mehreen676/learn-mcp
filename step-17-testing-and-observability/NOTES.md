@@ -142,14 +142,16 @@ the 5 affected prompts rerun: **5/5 PASS** (#6 price 1,450 shown,
 #8 form opened with no order created, #15 clean not-a-member
 answer, #22 tool called with a clean empty-draft answer, #26 new
 report run waiting for approval). Final claude.ai result:
-**30/30 PASS** (25 first run + 5 rerun). ChatGPT and Claude
-Desktop manual passes are still TODO; the automated API pass is
-still not run (paid key).
+**30/30 PASS** (25 first run + 5 rerun). ChatGPT manual pass:
+**30/30 PASS** after fixes (first run 27 PASS + 3 half, kept
+honestly in `evals/RESULTS.md`). Claude Desktop manual pass:
+**30/30 PASS** after the report not-found fix (first run 29 PASS
++ 1 half on eval 27, then a clean rerun). The automated API pass
+is still not run (paid key).
 
-## Reflection (DRAFT — apne alfaz me badalna hai)
+## Reflection
 
-- DRAFT: Maine seekha ke tests code ko aur evals model ke behaviour
-  ko pakarte hain — dono alag cheezen hain.
-- DRAFT: Mushkil architecture rules ko aisi check me badalna tha jo
-  jhooti tasalli na de; deliberate violation se proof mila.
-- DRAFT: Agla khud seekhna hai traces ko parhna aur slow tool dhoondna.
+- What was hard: aadha jawab aye to ghalti dhoondhna sab se mushkil laga.
+- What I learned: test se ghalti jaldi mil jati hai.
+- What I will do next time: pehle chotay sawalon se test karungi.
+- Step 17 me mujhe ye samajh aya ke test se ghalti jaldi mil jati hai, test chalane se pata chal jata hai kahan ghalti hai. Shuru me aadha jawab aye to ghalti dhoondhna mushkil laga tha lekin ab samajh aa gaya hai.
