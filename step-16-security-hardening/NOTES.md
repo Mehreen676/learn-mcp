@@ -11,7 +11,7 @@
 ![MCP Events](https://img.shields.io/badge/MCP_Events-io.modelcontextprotocol%2Fevents-6C3483?style=for-the-badge)
 ![Neon](https://img.shields.io/badge/Neon_Postgres-RLS_+_Audit_Log-00E599?style=for-the-badge)
 ![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?style=for-the-badge&logo=typescript&logoColor=white)
-![Tests](https://img.shields.io/badge/Tests-192%2F192_Passed-2ECC71?style=for-the-badge)
+![Tests](https://img.shields.io/badge/Tests-195%2F195_Passed-2ECC71?style=for-the-badge)
 
 ## What I built
 
@@ -43,7 +43,9 @@ is in **[SECURITY.md](SECURITY.md)**. Summary of what changed:
 - Background work (imports, workflow, tasks, event fan-out)
   already re-checks membership/role at run time; SECURITY.md maps
   each of those tests, plus secret rotation steps and honest
-  residual risks (unsigned webhooks, OIDC-only scope gap).
+  residual risks (webhook signing code is live, but outgoing
+  webhooks remain unsigned until `WEBHOOK_SIGNING_SECRET` is set
+  and the Worker is redeployed; OIDC-only scope gap).
 
 ## Roman Urdu me samajh
 
@@ -91,7 +93,8 @@ https://learn-mcp-step-16.mehreen6766.workers.dev/mcp
 - Org ID `c9b684bf-3708-40c5-a31b-65bb3e07f66e`; seed + policies
   copy ho gaye (3 policy documents, 15 passages, 7 product
   embeddings).
-- Tests **192/192** pass (badge ke mutabiq; audit fixes ke baad ka count), typecheck clean.
+- Tests **195/195** pass (audit fixes, webhook-signing aur
+  audit-recovery tests ke baad ka confirmed count), typecheck clean.
 - **Claude test PASS:** 2025 sales summary 351,160 revenue /
   75 orders / 334 units — bilkul canonical totals. `remove_member`
   se khud ko hatane ki koshish server ne refuse kar di:
@@ -118,9 +121,11 @@ https://learn-mcp-step-16.mehreen6766.workers.dev/mcp
 
 ## Tests
 
-192/192 passing (audit-fix count, badge se match). Is ke baad
-webhook-signing (2) aur audit-recovery (1) tests add hue hain —
-agle run par count 195 expected hai, abhi claim nahi kiya.
+**195/195 passing** (confirmed 21 Dec 2026), badge se match.
+Is me audit fixes ke baad add hue webhook-signing (2) aur
+audit-recovery (1) tests shamil hain. Webhook-signing code live
+hai, lekin outgoing webhooks abhi unsigned hain jab tak
+`WEBHOOK_SIGNING_SECRET` set karke Worker redeploy na ho.
 
 ## Reflection
 

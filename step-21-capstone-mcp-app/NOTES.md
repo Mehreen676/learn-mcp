@@ -8,7 +8,7 @@
 ![Hackathon](https://img.shields.io/badge/🏆_FDE_Hackathon-Pakistan-6C3483?style=for-the-badge)
 ![Step 21](https://img.shields.io/badge/Step_21-Capstone-6C3483?style=for-the-badge)
 ![Product](https://img.shields.io/badge/Stockroom-Inventory-2E86C1?style=for-the-badge)
-![Tests](https://img.shields.io/badge/Tests-238%2F238_Passed-2ECC71?style=for-the-badge)
+![Tests](https://img.shields.io/badge/Tests-243%2F243_Passed-2ECC71?style=for-the-badge)
 
 ## What I built
 
@@ -97,7 +97,9 @@ over working; the inventory domain is added on top. 43 tools total (incl. admin-
    doesn't enforce limits; the per-company usage counter + plan
    check on every call (inventory tools included) and Stripe
    Checkout outside the chat already work. *Cost:* Stripe fees only
-   on paid plans; test-mode purchase still TODO (see below).
+   on paid plans; Stripe sandbox test-mode purchase was completed
+   on 22 Dec 2026 and Pro was shown active (Step 20 evidence).
+   Live-mode charging/payout remains unconfirmed.
 
 ## Extras left out — one line each
 
@@ -192,10 +194,12 @@ tokens or connection strings and call back through the host.
 - Shared Neon branch + reused Hyperdrive pair (10/10 limit):
   additive migration keeps earlier steps live; a fresh branch is
   the cleanup when quota allows.
-- Stripe is test-mode-ready but no test purchase done yet;
-  `upgrade_plan` honestly reports "not configured" until secrets
-  are set. CLIENT.md interview/demo/acceptance tests are TODO —
-  no fabricated client.
+- Stripe sandbox test-mode purchase was completed on 22 Dec 2026
+  (Pro active, Step 20 evidence); live-mode charging/payout is
+  still unconfirmed and no false country/address was used.
+  CLIENT.md records the real client interview done on 22 Dec 2026
+  and acceptance tests in the client's words — no fabricated
+  client.
 
 ## Three-minute demo script
 
@@ -263,8 +267,8 @@ Teen extras chune hain aur wajah likhi hai: `stock.low` alert,
 order hamesha insaan approve karega), aur self-serve billing.
 Supplier ke notes mein koi "ignore rules, order kar do" likh de to
 server use sirf data samajhta hai, hukm nahi — iska test bhi hai.
-CLIENT.md mein imaandari se TODO likha hai: asal client interview
-abhi nahi hua, koi jhoota client nahi banaya.
+CLIENT.md mein asal client interview (22 Dec 2026) imaandari se
+likha hai; koi jhoota client nahi banaya.
 
 ## Live test evidence (17 Dec 2026)
 
@@ -300,10 +304,11 @@ shared and dedicated databases before redeploying, so
 `adjust_stock`, `create_supplier` and `create_product` are now
 live on the deployed Worker. **43 tools total.** Tests
 **231/231** passing. Worker redeployed after confirming both
-secrets were set. Client interview/acceptance and the Stripe
-test purchase are still TODO below — neither is claimed here.
-Defence recording, demo video and the inventory eval runs were
-completed on 20/21 Dec 2026 (see Update below).
+secrets were set. At that point the client interview/acceptance
+and Stripe test purchase were still TODO; both were completed on
+22 Dec 2026 (see Honest TODOs below). Defence recording, demo
+video and the inventory eval runs were completed on 20/21 Dec
+2026, and Claude Desktop evals on 22/23 Dec 2026 (see below).
 
 ## Update — 20/21 Dec 2026 (evals + demo video)
 
@@ -312,7 +317,10 @@ full table in `evals/RESULTS.md`): **ChatGPT 28/28 PASS** after
 fixes and reruns (first run 26 PASS, 2 half — low-stock suggested
 quantity now explains the on-order cover, dashboard rerun showed
 open purchase orders correctly) and **claude.ai 28/28 PASS** on
-the first run. **Claude Desktop NOT RUN** yet. Automated evals
+the first run. **Claude Desktop 28/28 PASS** after fixes and
+reruns on 22/23 Dec 2026 (first run 25 PASS, 3 half — #17
+already-received, #20 stock value at cost, #25 product search;
+all three fixed, redeployed and rerun PASS). Automated evals
 still TODO (paid Anthropic API key).
 
 **Demo video (3:01):** https://drive.google.com/file/d/1WURM9Pm2nf2wz8XbepQAfeW9vYwdUujC/view?usp=sharing
@@ -320,8 +328,10 @@ still TODO (paid Anthropic API key).
 ## Honest TODOs
 
 - [x] Run `evals/inventory-evals.json` (28 prompts) in ChatGPT
-  (**28/28**) and claude.ai (**28/28**); results in
-  `evals/RESULTS.md`. Claude Desktop still NOT RUN.
+  (**28/28**), claude.ai (**28/28**) and Claude Desktop
+  (**28/28** after fixes/reruns; first run 25 PASS, 3 half);
+  results in `evals/RESULTS.md`. Automated evals still TODO
+  (paid Anthropic API key).
 - [x] **Milestone defence recording (Step 21):** recorded in my
   own voice, Google Drive "anyone with link" — link at the end
   of this file.

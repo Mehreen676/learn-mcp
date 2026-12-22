@@ -61,13 +61,13 @@ Verified locally on 2026-12-02 (before deployment):
 - `wrangler dev` smoke test with curl: `tools/list` returned both tools with their schemas; `greet` with name "Mehreen" returned `Hello, Mehreen! Welcome to Stockroom.`; `get_time` for `Asia/Karachi` returned the correct Pakistan time. The MCP Inspector CLI (`--method tools/list` and `tools/call` for `greet`) also worked against the local server.
 - One local-testing quirk worth remembering: in the Vitest harness, requests sent to `localhost` arrive with **no Host header** and the handler rightly rejects them ("Missing Host header"), so the tests call the Worker's own fetch handler at `https://example.com/mcp`, as Cloudflare's own examples do.
 
-Still to do by me (needs my own accounts, so it cannot be done for me):
+Account-side checklist (all done — see Update below):
 
-- [ ] `npx wrangler login` with my own Cloudflare account, then `npm run deploy`
-- [ ] Put the live `/mcp` URL at the top of this file
-- [ ] Add the server as a custom connector in Claude (Customize → Connectors) and as a custom MCP server in ChatGPT, and call `greet` in both
-- [ ] Save screenshots as `claude.png` and `chatgpt.png` in this folder
-- [ ] Review, commit and tag `step-01-done` myself in GitHub Desktop
+- [x] `npx wrangler login` with my own Cloudflare account, then `npm run deploy`
+- [x] Put the live `/mcp` URL at the top of this file
+- [x] Add the server as a custom connector in Claude (Customize → Connectors) and as a custom MCP server in ChatGPT, and call `greet` in both
+- [x] Save screenshots as `claude.png` and `chatgpt.png` in this folder
+- [x] Review, commit and tag `step-01-done` myself in GitHub Desktop
 
 **Update — 9 Dec 2026:** All of the above is done: the server is deployed,
 the live URL is at the top of this file, and the step is committed and
