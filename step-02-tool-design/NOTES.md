@@ -186,17 +186,7 @@ saved as `chatgpt.png` in this folder.
 
 ## What I learned / What confused me
 
-<!-- DRAFT reflection lines — rewrite in your own words before tagging. -->
-- What I learned (DRAFT): a tool's name, description and schema are its
-  whole interface — the model chooses from those alone, so I wrote names in
-  the words users say, descriptions that open with when to use the tool,
-  and schemas tight enough that a bad call fails before it can do harm.
-- What was hard and how I got past it (DRAFT): understanding why the notes
-  could not live in the Worker's memory like an ordinary variable — once I
-  pictured Cloudflare running many copies of the Worker, each with its own
-  memory, the move to Workers KV (and reading the binding per request)
-  made sense.
-- What I will learn next on my own (DRAFT): the other two MCP primitives —
-  resources and prompts (Step 03) — and how they differ from tools, plus
-  trying the five tool-selection prompts in ChatGPT to see whether its
-  model picks the same tools Claude does.
+- What was hard: note server ki memory me q nahi rehta, ye samajhna mushkil laga tha.
+- What I learned: note KV me save rehta hai, memory me nahi rehta.
+- What I will do next time: pehle note bana kar save test karungi.
+- Step 2 me mujhe ye samajh aya ke note KV me save rehta hai, memory me nahi rehta. Shuru me note memory me q nahi rehta ye samajhna mushkil laga tha lekin ab samajh aa gaya hai.
