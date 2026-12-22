@@ -108,23 +108,44 @@ redeployed on 19/20 Dec 2026 (commits `7306d2c`, `0ed6043`):
 `not_a_member` and `empty_draft` results instead of generic
 errors; clearer `submit_draft` / report tool descriptions.
 Tests **218/218** passing. Worker redeployed after confirming
-both secrets were set. Stripe test-mode purchase is still TODO
-(below) — no purchase has been made or claimed.
+both secrets were set. The Stripe test-mode purchase that was
+still TODO at that point was completed on 22 Dec 2026 (below).
 
-## Honest TODOs (Stripe — abhi baqi hai)
+## Update — 22 Dec 2026 (Stripe sandbox test purchase done)
 
-- [ ] Stripe **test-mode** purchase pending my own Stripe account:
-  create the account (test mode), pro/team products + prices,
-  webhook endpoint `https://<worker>/webhooks/stripe`
-  (checkout.session.completed, customer.subscription.deleted,
-  invoice.payment_failed), set secrets `STRIPE_SECRET_KEY`,
-  `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_PRO`, `STRIPE_PRICE_TEAM`
-  with `wrangler secret put` (values never committed), then do one
-  test-mode upgrade and check `get_my_plan`. Until then
-  `upgrade_plan` honestly answers "billing is not configured yet"
-  and the webhook refuses everything.
-- [ ] A usage-limit / post-upgrade screenshot after the Stripe
-  test-mode purchase (`claude.png` is done, see evidence above).
+- Stripe **sandbox (test mode)** configured: Stockroom Pro
+  $19/month and Stockroom Team $49/month products; webhook
+  destination to
+  `https://learn-mcp-step-20.mehreen6766.workers.dev/webhooks/stripe`
+  with 8 events (checkout.session.completed,
+  checkout.session.async_payment_succeeded,
+  checkout.session.async_payment_failed, checkout.session.expired,
+  customer.subscription.updated, customer.subscription.deleted,
+  invoice.payment_failed, invoice.payment_succeeded); secrets
+  `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`,
+  `STRIPE_PRICE_PRO`, `STRIPE_PRICE_TEAM` uploaded with
+  `wrangler secret put` (values never committed or shown in chat).
+- First Pro checkout opened the Team $49 price — the two price
+  ids had been uploaded swapped. It was **not** paid. Both price
+  secrets were re-uploaded correctly and a fresh Pro checkout was
+  created.
+- Test purchase paid with Stripe's test card; success page shown
+  and the webhook confirmed payment, so the plan changed only
+  after Stripe's confirmation, as designed.
+- `get_my_plan` in ChatGPT then showed **Pro, active, 0 of
+  10,000** tool calls. Evidence: `stripe-pro-active.png` in this
+  folder, committed and verified on GitHub 22 Dec 2026.
+- Honest limit: this is **test mode only** — no real money, no
+  live-mode account, no payout. Stripe does not serve businesses
+  registered in Pakistan, and no false country/address was used.
+  Real charging still needs a supported-country entity or a
+  merchant-of-record / local gateway (see `DISTRIBUTION.md`).
+
+## Honest TODOs (abhi baqi hai)
+
+- [x] Stripe **test-mode** purchase — done 22 Dec 2026 (above).
+- [x] Post-upgrade screenshot — `stripe-pro-active.png` (above).
+      A usage-limit screenshot is still not captured.
 - [ ] Directory submission itself is **not** done (checklist only,
   as the step allows); privacy/terms still need stable URLs, a
   support email, and a seeded reviewer test account.

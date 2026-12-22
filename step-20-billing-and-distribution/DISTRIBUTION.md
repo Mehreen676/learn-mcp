@@ -13,8 +13,8 @@ customers finding the server themselves.
   for your company, inside Claude / ChatGPT.
 - **Server:** remote MCP server on Cloudflare Workers, OAuth sign-in
   (Better Auth), one company per connection, row-level security in
-  Neon. MCP endpoint: `https://learn-mcp-step-20.mehreen6766.workers.dev/mcp`
-  (deployed 16 Dec 2026 — see NOTES.md).
+  Neon. MCP endpoint (live, redeployed 21 Dec 2026):
+  `https://learn-mcp-step-20.mehreen6766.workers.dev/mcp`
 - **Plans:** Free 1,000 tool calls/month · Pro $19/month, 10,000 ·
   Team $49/month, 100,000. Usage is counted per company on the
   server and checked on every tool call; payment is Stripe Checkout
@@ -38,9 +38,12 @@ Based on Anthropic's directory submission + review-criteria docs
 - [ ] Test account for reviewers (plan below) — TODO: create + seed
 - [ ] Screenshots (list below) — TODO: capture from the live server
 - [ ] Support contact email + documentation URL — TODO: decide
-- [ ] Stripe live-mode account + products (test mode only so far) —
-      TODO before charging real customers; a directory listing can
-      be prepared with test mode, real charges need live keys
+- [x] Stripe sandbox (test mode) account + products + webhook —
+      Stockroom Pro $19/month and Stockroom Team $49/month created,
+      webhook destination pointed at this Worker's
+      `/webhooks/stripe` with 8 events, and one end-to-end test
+      purchase completed 22 Dec 2026 (see "Stripe status" below).
+      Live mode / real charges are still TODO.
 
 ## ChatGPT plugin directory checklist
 
@@ -63,6 +66,48 @@ Based on OpenAI's plugin submission guide and plugin guidelines
 - [ ] Test account for reviewers (same plan as below)
 - [ ] Screenshots in ChatGPT (list below)
 - [ ] Privacy policy + terms at stable URLs (same drafts below)
+
+## Stripe status (honest status, 22 Dec 2026)
+
+The billing code is complete and covered by tests: plans, per-company
+usage counting and limits enforced on every tool call, owner/admin-only
+`upgrade_plan`, Stripe Checkout outside the chat, and webhook signature
+verification with subscription/invoice lifecycle handling (paid gate,
+past_due recovery, no resurrection after cancel).
+
+**Test purchase done (sandbox / test mode, 22 Dec 2026).** A Stripe
+sandbox account was configured with Stockroom Pro ($19/month) and
+Stockroom Team ($49/month) products, a webhook destination to
+`https://learn-mcp-step-20.mehreen6766.workers.dev/webhooks/stripe`
+with 8 events (checkout.session.completed,
+checkout.session.async_payment_succeeded,
+checkout.session.async_payment_failed, checkout.session.expired,
+customer.subscription.updated, customer.subscription.deleted,
+invoice.payment_failed, invoice.payment_succeeded), and the four
+secrets (`STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`,
+`STRIPE_PRICE_PRO`, `STRIPE_PRICE_TEAM`) uploaded with
+`wrangler secret put` — no secret value is committed to this repo.
+The first Pro checkout opened the Team $49 price because the two
+price ids had been uploaded swapped; it was **not** paid. Both price
+secrets were re-uploaded correctly, a fresh Pro checkout was paid
+with Stripe's test card, the success page and webhook confirmed, and
+`get_my_plan` in ChatGPT then showed **Pro, active, 0 of 10,000**
+tool calls. Evidence: `stripe-pro-active.png` in this folder.
+No real money moved; this is test mode only.
+
+What has **not** happened: live mode. Stripe is not available to
+businesses registered in Pakistan (Pakistan is not on Stripe's
+supported-countries list), so no live-mode account, real charge or
+payout is claimed. Registering with a false country or address was
+not done and will not be.
+
+Before charging real customers, one of these must happen first:
+a Stripe account through a legitimately registered entity in a
+supported country, or a merchant-of-record / local gateway that serves
+Pakistan-based businesses (for example Paddle for software, or a
+Pakistani gateway such as Safepay/PayFast for local customers) wired
+behind the same plan/usage code. The plan and limit logic does not
+change either way; only the checkout + webhook adapter does.
 
 ## Privacy policy (draft — publish before submitting)
 
@@ -123,9 +168,11 @@ Based on OpenAI's plugin submission guide and plugin guidelines
 - Create a dedicated reviewer company (never a real customer's):
   sign up through `/sign-in`, create the organization, seed it with
   the demo sales data (`npm run db:seed:my-company` +
-  `scripts/copy-demo-policies.ts` with the reviewer org id), and put
-  it on the Pro plan in Stripe **test mode** so reviewers can see
-  `get_my_plan` before/after a test upgrade.
+  `scripts/copy-demo-policies.ts` with the reviewer org id). Putting
+  it on the Pro plan through a Stripe sandbox test upgrade (the
+  sandbox is configured and a test purchase has been proven — see
+  "Stripe status" above); reviewers can also see the Free plan,
+  usage counting and the limit message on a second company.
 - Reviewer login: a dedicated email + password created only for
   review, shared through the directory's test-account field — never
   committed to this repo. Rotate/disable it after review.
@@ -146,16 +193,24 @@ For each directory (Claude and ChatGPT), full-frame, nothing private:
    recoverable text — and, for Claude, the outside-the-chat upgrade
    link; for ChatGPT, the same message with **no** upgrade link
    (`BILLING_SHOW_UPGRADE_LINK=false`).
-5. `get_my_plan` again after a Stripe test-mode upgrade to Pro.
+5. `get_my_plan` again after a Stripe test-mode upgrade to Pro —
+   **captured 22 Dec 2026** as `stripe-pro-active.png` in this
+   folder (ChatGPT, Pro active, 0 of 10,000, after the sandbox test
+   purchase and webhook confirmation).
 6. Step checklist names: commit the Claude pair as `claude.png` and
    the ChatGPT pair as `chatgpt.png` in this folder (limit reached +
    get_my_plan after upgrade), extra shots with clear names.
 
 ## Still missing before an actual submission
 
-1. ~~Live deploy of step 20 + confirmed `/mcp` URL~~ — done 16 Dec 2026 (NOTES.md).
-2. Stripe test-mode account, products/prices, webhook endpoint, and
-   one end-to-end test purchase (then live mode before real charges).
+1. ~~Live deploy of step 20 + confirmed `/mcp` URL~~ — done; the
+   endpoint above is live (redeployed 21 Dec 2026).
+2. ~~Stripe sandbox products/prices, webhook endpoint, and one
+   end-to-end test purchase~~ — done 22 Dec 2026 (see "Stripe
+   status" above). Still missing for real charges: a live payment
+   account that can legally serve a Pakistan-based business (Stripe
+   via a supported-country entity, or a merchant-of-record / local
+   gateway).
 3. Privacy/terms published at stable URLs + support email.
 4. Reviewer test account created and seeded.
 5. Screenshots captured in Claude and ChatGPT.
