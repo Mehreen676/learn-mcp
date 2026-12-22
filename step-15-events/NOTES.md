@@ -177,11 +177,9 @@ Deployed and tested live on 11 Dec 2026.
 
 **Defence recording (Step 15):** https://drive.google.com/file/d/14CpgYiECGlftpSveoiFwBxyt1F9mwW3e/view?usp=sharing
 
-## Reflection (DRAFT — apne alfaz me badalna hai)
+## Reflection
 
-- DRAFT: Maine seekha ke event bhejna sirf notification nahi hai —
-  outbox pattern se event aur data hamesha saath commit hote hain.
-- DRAFT: Mushkil ye thi ke subscriptions kahan rakhen; table ko
-  fan-out index aur Durable Object ko per-user copy bana kar hal nikala.
-- DRAFT: Agla step khud seekhna hai ke webhook signatures (Standard
-  Webhooks HMAC) kese lagate hain.
+- What was hard: events lagana aur chalana sab se mushkil laga.
+- What I learned: server khud khabar bhej sakta hai.
+- What I will do next time: pehle ek order bana kar khabar test karungi.
+- Step 15 me mujhe ye samajh aya ke server khud khabar bhej sakta hai, bar bar poochna nahi parta, order ya threshold par event aa jata hai. Shuru me events lagana mushkil laga tha lekin ab samajh aa gaya hai.
