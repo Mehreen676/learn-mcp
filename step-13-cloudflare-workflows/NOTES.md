@@ -150,6 +150,7 @@ agar nahi, to report publish nahi hoti aur wajah likh di jati hai.
 
 ## Reflection
 
-- _DRAFT — what I learned: (likhna hai apne alfaaz mein)_
-- _DRAFT — what was hard and how I got past it: (likhna hai apne alfaaz mein)_
-- _DRAFT — what I will learn next on my own: (likhna hai apne alfaaz mein)_
+- What was hard: workflow banana aur lagana sab se mushkil laga.
+- What I learned: approval ke baghair report publish nahi hoti.
+- What I will do next time: pehle approval par rukna test karungi.
+- Step 13 me mujhe ye samajh aya ke report approval ke baghair publish nahi hoti, workflow beech me ruk kar approval ka wait karta hai. Shuru me workflow banana mushkil laga tha lekin ab samajh aa gaya hai.
