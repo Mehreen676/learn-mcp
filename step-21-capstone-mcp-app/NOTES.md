@@ -165,7 +165,7 @@ tokens or connection strings and call back through the host.
 
 - **Deployed and tested 17 Dec 2026** — live URL above;
   `chatgpt.png` + `claude.png` are real PASS evidence. Defence
-  recording (link at the end) and demo video (4:26, link below)
+  recording (link at the end) and demo video (3:01, link below)
   are recorded and linked.
 - PO creation is admin-only: `create_purchase_order` refuses plain
   members, because committing the company to spending is a manager
@@ -230,8 +230,8 @@ tokens or connection strings and call back through the host.
 
 ## Service I would sell first
 
-*(Required reading: "Sell the work, not the software" + next
-three pages — TODO confirm reading before submitting.)* I would
+*(Required reading done 23 Dec 2026: "Sell the work, not the
+software" + next three pages.)* I would
 sell a **weekly reorder review as a done-for-you service** to
 small distributors/retailers in Pakistan who already use
 WhatsApp and spreadsheets: I set up Stockroom Inventory on their
@@ -315,7 +315,7 @@ open purchase orders correctly) and **claude.ai 28/28 PASS** on
 the first run. **Claude Desktop NOT RUN** yet. Automated evals
 still TODO (paid Anthropic API key).
 
-**Demo video (4:26):** https://drive.google.com/file/d/1nwiMQSsoEqfhvWeGC5h9IoNEZS4okktY/view?usp=sharing
+**Demo video (3:01):** https://drive.google.com/file/d/1WURM9Pm2nf2wz8XbepQAfeW9vYwdUujC/view?usp=sharing
 
 ## Honest TODOs
 
@@ -325,13 +325,14 @@ still TODO (paid Anthropic API key).
 - [x] **Milestone defence recording (Step 21):** recorded in my
   own voice, Google Drive "anyone with link" — link at the end
   of this file.
-- [x] **Demo video (4:26):** https://drive.google.com/file/d/1nwiMQSsoEqfhvWeGC5h9IoNEZS4okktY/view?usp=sharing
+- [x] **Demo video (3:01):** https://drive.google.com/file/d/1WURM9Pm2nf2wz8XbepQAfeW9vYwdUujC/view?usp=sharing
 - [x] CLIENT.md: real discovery interview done 22 Dec 2026,
   acceptance tests in the client's words (pass/fail honestly).
 - [x] Stripe test-mode purchase end to end done 22 Dec 2026,
   Pro active shown by `get_my_plan` (Step 20 evidence).
-- [ ] Confirm required reading ("Sell the work, not the
-  software" + 3 pages) and adjust the service paragraph.
+- [x] Required reading done 23 Dec 2026 ("Sell the work, not
+  the software" + 3 pages); service paragraph above is my choice:
+  weekly reorder review for a small shop at PKR 15,000/month.
 - [x] Tag `step-21-done` pushed; final v2 tags and submission
   form update still to confirm.
 
@@ -344,4 +345,4 @@ still TODO (paid Anthropic API key).
 
 **Defence recording:** https://drive.google.com/file/d/1QWUoO4lyxvv00VRrRFCTG7-6QD6ac3Ip/view?usp=sharing
 
-**Demo video (4:26):** https://drive.google.com/file/d/1nwiMQSsoEqfhvWeGC5h9IoNEZS4okktY/view?usp=sharing
+**Demo video (3:01):** https://drive.google.com/file/d/1WURM9Pm2nf2wz8XbepQAfeW9vYwdUujC/view?usp=sharing
