@@ -15,7 +15,7 @@
 ![Hyperdrive](https://img.shields.io/badge/Cloudflare_Hyperdrive-Shared_+_Dedicated-F38020?style=for-the-badge)
 ![D1](https://img.shields.io/badge/Cloudflare_D1-Auth_DB-F38020?style=for-the-badge)
 ![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?style=for-the-badge&logo=typescript&logoColor=white)
-![Tests](https://img.shields.io/badge/Tests-117%2F117_Passed-2ECC71?style=for-the-badge)
+![Tests](https://img.shields.io/badge/Tests-122%2F122_Passed-2ECC71?style=for-the-badge)
 
 ## What I built
 
@@ -32,11 +32,12 @@ different kinds:
 | **monthly-sales-review** | `skill://monthly-sales-review/SKILL.md` | Every signed-in company, identical | A versioned file in this step: `skills/monthly-sales-review/SKILL.md` |
 | **company-playbook** | `skill://<orgId>/company-playbook/SKILL.md` | Only that company | **Generated at serve time** from that company's settings in Neon |
 
-And one new tool — the server's sixteenth:
+And two new tools — the server's sixteenth and seventeenth:
 
 | Tool | Who | What it does |
 |---|---|---|
 | `update_company_playbook` | Admins only (members get the same 403-style error as every admin tool) | Edits the caller's **own** company's sales target, product terms and sign-off steps (tight limits: target ≥ 0, texts ≤ 2,000 characters). The next served playbook reflects the edit — no redeploy. |
+| `get_monthly_sales_review_guide` | Every signed-in company | Read-only fallback for clients that cannot load connector skills yet. It returns the exact shared monthly-review guide plus only the caller's own company playbook, using the same tenant-bound skill source as native Skills over MCP. It takes no company id. |
 
 ## The lesson: skills over MCP
 
@@ -91,7 +92,7 @@ And one new tool — the server's sixteenth:
   only be proven in that client against the deployed server; the
   local checks below use the MCP protocol directly (the same calls
   the MCP Inspector makes). Where a client doesn't support the
-  extension yet, the rest of the server — all sixteen tools, the
+  extension yet, the rest of the server — all seventeen tools, the
   widgets, the search — works there unchanged.
 
 ## The per-company playbook: generated, not filed
@@ -162,7 +163,7 @@ And one new tool — the server's sixteenth:
   widget resources and tool links are unchanged and still tested.
 - `npm run typecheck` — **exit 0** (Worker sources and widget
   sources).
-- `npm test` — **117/117 passed** (step 09's 100, plus 17 new):
+- `npm test` — **122/122 passed** (step 09's 100, plus 22 new):
   - the shared skill: both demo companies discover and read it
     byte-identical; the served bytes equal the versioned
     `skills/monthly-sales-review/SKILL.md` file (a test compares
@@ -184,7 +185,7 @@ And one new tool — the server's sixteenth:
     `resources/read` behave the same, and the other company's
     playbook URI is refused both ways; a **member** calling
     `update_company_playbook` gets the 403-style admin-only error;
-    `tools/list` now shows **16 tools**; all step-09 suites
+    `tools/list` now shows **17 tools**; all step-09 suites
     (widgets, search, tenancy, business) stay green.
 - `npm run eval:retrieval` — still **10/10 found in top three,
   2/2 correct abstentions** (step 08's search is unchanged;
@@ -257,9 +258,10 @@ ghalat hidayat na de sakay.
 
 ## Reflection
 
-- _DRAFT — what I learned: (likhna hai apne alfaaz mein)_
-- _DRAFT — what was hard and how I got past it: (likhna hai apne alfaaz mein)_
-- _DRAFT — what I will learn next on my own: (likhna hai apne alfaaz mein)_
+- What was hard: skill ka Claude aur ChatGPT me load na hona sab se mushkil laga.
+- What I learned: server kaam ka tareeqa bhi de sakta hai, sirf tools nahi.
+- What I will do next time: pehle client ka plan/support check karungi.
+- Step 10 me mujhe ye samajh aya ke server sirf tools nahi, kaam ka poora tareeqa bhi de sakta hai. Skill load nahi hui thi to mushkil lagi thi, lekin ab samajh aa gaya hai ke pehle client ka plan check karna chahiye.
 
 **Update — 10 Dec 2026:** Client tests are complete in **both**
 clients — Claude (screenshot `claude.png` in this folder) and
@@ -276,5 +278,8 @@ server-provided skills yet (ChatGPT reported the skill "Not
 available"), so the skill itself could not be run from either
 client; it is covered by the server's local test suite (117/117).
 Screenshot saved as `chatgpt.png` in this folder.
+
+
+**Update — 23 Dec 2026:** I checked why the native skill did not load in my clients. Claude connector skills are plan-gated (Pro/Max/Ultra, with Team/Enterprise admin controls) and my Claude account is Free; ChatGPT support is partial and did not live-load the skill through my custom MCP connection. I kept the native Skills over MCP implementation and added the read-only `get_monthly_sales_review_guide` fallback tool. It reuses the same tenant-bound skill source, returns the exact shared guide and only the caller's own playbook, and takes no company id. Tests now pass **122/122**. After redeploying, Claude Free fetched the guide and completed the 2025 review: **351,160 revenue, 75 orders**, September highest, and the playbook target **0** correctly flagged as a placeholder. ChatGPT also loaded the guide and playbook after the connector was removed and re-added, returned the same totals, and flagged the zero target. Updated evidence is in `claude.png` and `chatgpt.png` in this folder.
 
 **Defence recording (Step 10):** https://drive.google.com/file/d/1ScTvrkmFkKGRVAj9qM9XVQCvrxxBls_b/view?usp=sharing
